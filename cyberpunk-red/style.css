@@ -415,3 +415,8 @@ dialog:has(.network){width:min(520px,95vw);padding:clamp(14px,4vw,24px);overscro
 .posting b{float:right;margin-left:6px}
 .network .netGrid button{padding-inline:8px}
 @media(prefers-reduced-motion:reduce){.campaignLink:active{transform:none}}
+
+.exampleTag{display:block;color:var(--dim);font-size:14px}
+.methods .deleteSheet{color:#ff9399;background:transparent;border-color:var(--line);font-size:16px}
+.methods .deleteSheet:hover{border-color:var(--red)}
+@media(prefers-reduced-motion:reduce){.deleteSheet:active{transform:none}}

@@ -44,6 +44,7 @@ function persist(section,action='update',character=null){
   if(locked)throw Error()
   const data=JSON.parse(localStorage.getItem(key)||'null')||{team}
   if(!Array.isArray(data.team))throw Error()
+  if((!isDraft||action==='confirm')&&(data.rosterStamp||0)!==rosterStamp)throw Error('Lista alterada')
   if(!isDraft)data.team=team
   else{
    const previous=data.updated?.[section]||0
@@ -85,6 +86,7 @@ function saveDraft(mode){
 }
 function confirmSheet(mode,p){
  p=structuredClone(p)
+ p.example=null
  Roles.finish(working(mode),p)
  if(Cloud.uid())p.cloudId='pc:'+crypto.randomUUID()
  if(!persist(mode,'confirm',p)){
@@ -120,7 +122,11 @@ window.addEventListener('beforeunload',event=>{
 window.addEventListener('storage',event=>{
  if(event.key!==key||!event.newValue||locked)return
  try{
-  const data=JSON.parse(event.newValue)
+  const data=JSON.parse(localStorage.getItem(key))
+  if((data.rosterStamp||0)!==rosterStamp){
+   installRoster(data)
+   if(['mestre','personagens','ficha'].includes(route)){dialog.close();render()}
+  }
   loadDrafts(data,editingMode())
   if(route==='personagens'||!Cloud.uid()&&['mestre','ficha'].includes(route)&&!dialog.open){team=data.team.map(RED.restore);render()}
  }catch{ /* Não substituir o estado em memória por dados ilegíveis. */ }

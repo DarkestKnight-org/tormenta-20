@@ -20,7 +20,7 @@ const RED = (() => {
  // A função de origem mantém o contrato das fichas antigas.
  const career=(p,r)=>p.role===r?p:p.campaign?.roles?.find(x=>x.role===r)
  const training=p=>p.campaign?.training||p.story
- function restore(data){
+ function restore(data,position){
   if(!data || typeof data.name!=='string'||!Number.isInteger(data.role)||data.role<0||data.role>=10)throw Error('Ficha inválida')
   const advanced=['complete','edgerunner'].includes(data.story?.method)
   const effects=advanced?data.effects:null
@@ -51,6 +51,8 @@ const RED = (() => {
    injuries,fixed,drugs,stable:!!data.stable,unconscious:!!data.unconscious,
    shield:integer(data.shield,0,10,10),blocking:!!data.blocking,
    ammoTypes:data.ammoTypes||{},reserves:data.reserves??null,skinWear:data.skinWear||{body:0,head:0},
+   // Antes da versão 9, os três primeiros lugares eram reservados aos exemplos.
+   example:data.cloudId?null:integer(data.example,0,2,data.example===undefined?integer(position,0,2,null):null),
    cloudId:typeof data.cloudId==='string'&&/^pc:[0-9a-f-]{36}$/.test(data.cloudId)?data.cloudId:undefined,
    bag,gun,suit,head,headSP:integer(data.headSP,0,protection(head),protection(head)),effects,story:data.story??null,cash:integer(data.cash,0,99999999,0),
    name:data.name,role:data.role,rank:integer(data.rank,1,10,4),stats,

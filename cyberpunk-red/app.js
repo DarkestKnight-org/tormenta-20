@@ -28,18 +28,19 @@ function quickCharacter(name,role){
  if(draft?.role===role)p.special=draft.special
  return p
 }
-const defaults=()=>[character('Vex',0,28),character('Ghost',1,15),character('Raven',2)]
+const defaults=()=>[character('Vex',0,28),character('Ghost',1,15),character('Raven',2)].map((p,example)=>({...p,example}))
 let team=defaults(), street, draft, tab=0, route, id, c, local=true
-let key,locked
+let key,locked,rosterStamp
 function loadAccount(uid){
  Architecture.clear()
  key=uid?'red.sheets.2.'+new URL(RED_SUPABASE.url).hostname+'.'+uid:'red.sheets.2'
- locked=false;local=true;team=defaults();for(const mode of Object.keys(advancedNames))advancedDrafts[mode]=null
+ locked=false;local=true;rosterStamp=0;team=defaults();for(const mode of Object.keys(advancedNames))advancedDrafts[mode]=null
  street=null;draft=null;pending.clear();quickReview=false
  try {
   const raw=localStorage.getItem(key)
   const data=raw===null?{team:(!uid&&JSON.parse(localStorage.getItem('red.demo.1')))||team}:JSON.parse(raw)
-  if(!Array.isArray(data.team)||data.team.length<3)throw Error()
+  if(!Array.isArray(data.team))throw Error()
+  rosterStamp=data.rosterStamp||0
   team=data.team.map(RED.restore)
   loadDrafts(data)
  } catch {local=false;locked=true}
@@ -50,7 +51,7 @@ const btn=(label,action,cls='')=>`<button type="button" class="${cls}" data-do="
 const portrait=p=>`<span class="avatar a${p.role}"></span>`
 const identity=p=>{
  const latest=Campaign.careers(p).at(-1)
- return `${portrait(p)}<div><h2>${esc(p.name)}</h2>${roles[latest.role]} · ${abilities[latest.role]} ${esc(latest.rank)}</div>`
+ return `${portrait(p)}<div><h2>${esc(p.name)}</h2>${roles[latest.role]} · ${abilities[latest.role]} ${esc(latest.rank)}${p.example!=null?' <small class="exampleTag">Exemplo</small>':''}</div>`
 }
 const hp=p=>`<div class="life"><strong>${p.hp} / ${RED.maxHP(p.stats)} PV</strong><meter min="0" max="${RED.maxHP(p.stats)}" value="${p.hp}" aria-label="Vida"></meter>${RED.derive(p).status}</div>`
 function modal(title,content){
@@ -75,9 +76,10 @@ function roster(master){
  if(master&&Cloud.uid())return Cloud.master()
  return `${back()}<div class="row title"><h1>${master?'Área do mestre':'Personagens'}</h1>${master?'':Cloud.uid()?Cloud.statusLine():btn('Entrar na conta','net-account','connect')}</div>
  ${master?btn('Arquitetura NET','architecture','wide')+Encounter.panel():methodLinks()+resumedCards()}
- <p>${master?'Mesa de exemplo · Night City':Cloud.uid()?'As três primeiras fichas são exemplos locais. Crie ou copie uma ficha para jogar online.':'Fichas neste dispositivo'}</p>
+ <p>${master?'Mesa de exemplo · Night City':Cloud.uid()?'Crie ou copie uma ficha para jogar online. Exemplos ficam neste dispositivo.':'Fichas neste dispositivo'}</p>
+ ${!master&&!team.length?'<p>Nenhuma ficha. Crie uma acima ou restaure os exemplos nas configurações.</p>':''}
  ${team.map((p,i)=>`<article><a href="#ficha/${i}${master?'/mesa':''}" class="person">${identity(p)}</a>${hp(p)}
- ${master?`<span>Proteção corporal <b>${p.armor}</b></span>${btn('Ajustar','adjust:'+i)}`:`<div class="methods">${Cloud.roomButton(p,i)}<a class="open" href="#ficha/${i}">Abrir ficha ${icon('arrow')}</a></div>`}</article>`).join('')}`
+ ${master?`<span>Proteção corporal <b>${p.armor}</b></span>${btn('Ajustar','adjust:'+i)}`:`<div class="methods">${Cloud.roomButton(p,i)}<button type="button" class="deleteSheet" data-do="deleteSheet:${i}" aria-label="Apagar ficha de ${esc(p.name)}">Apagar ficha</button><a class="open" href="#ficha/${i}">Abrir ficha ${icon('arrow')}</a></div>`}</article>`).join('')}`
 }
 function creation(review){
  const p=draft
@@ -123,6 +125,7 @@ function sheet(){
 function render(){
  const [page,n]=location.hash.slice(1).split('/')
  id=Number(n);c=team[id];route=page
+ if(page==='ficha'&&!c){location.replace('#personagens');return}
  if(page==='revisao'&&!draft?.name){location.replace('#nova');return}
  if(page==='nova'){
   if(draft&&quickReview){quickReview=false;saveDraft('draft')}
@@ -244,7 +247,83 @@ document.onclick=e=>{
  case 'dice':modal('Rolar dados','<div class="row">'+[6,10,100].map(d=>btn('1d'+d,'die:'+d)).join('')+'</div><output aria-live="polite">—</output>');break
  case 'die':$('output').textContent='1d'+n+' → '+die(n);break
  case 'settings':modal('Configurações',btn(Cloud.label(),'net-account','wide')+(Cloud.uid()?Cloud.statusLine():'<p>Modo local. Entre para usar mesas online.</p>')+btn('Restaurar exemplos','reset'));break
- case 'reset':modal('Restaurar exemplos?','<p>Somente Vex, Ghost e Raven voltarão aos valores iniciais. Suas fichas criadas serão mantidas.</p>'+btn('Cancelar','close')+' '+btn('Restaurar','restore','red'));break
- case 'restore':team.splice(0,3,...defaults());save();dialog.close();render();break
+ case 'reset':changeRoster();break
+ case 'deleteSheet':changeRoster(n);break
+ }
+}
+
+// Uma mudança de posição também invalida formulários abertos em outras abas.
+function installRoster(data){
+ const changed=(data.rosterStamp||0)!==rosterStamp
+ rosterStamp=data.rosterStamp||0
+ team=data.team.map(RED.restore)
+ if(changed&&route==='ficha'){
+  dialog.close()
+  location.replace('#personagens')
+  c=undefined
+ }else c=team[id]
+}
+dialog.addEventListener('cancel',event=>{
+ if($('#confirmRoster')?.disabled)event.preventDefault()
+})
+function changeRoster(index){
+ const reset=index===undefined,pc=team[index],owner=key
+ if(!reset&&!pc)return
+ const cloud=pc?.cloudId
+ const stamp=JSON.stringify(team.map(RED.restore))
+ const read=()=>{
+  if(owner!==key||locked||!local)throw Error('Confira o perfil e o salvamento antes de continuar.')
+  const data=JSON.parse(localStorage.getItem(key)||'null')||{team}
+  if((data.rosterStamp||0)!==rosterStamp||JSON.stringify(data.team.map(RED.restore))!==stamp)throw Error('A lista mudou. Recarregue e confira a ficha.')
+  data.team=data.team.map(RED.restore)
+  if(data.scene?.order.some(row=>reset?/^pc\d+$/.test(row.key)&&data.team[+row.key.slice(2)]?.example!=null:row.key==='pc'+index))
+   throw Error('Retire a ficha da iniciativa em Área do mestre → Ver antes de continuar.')
+  return data
+ }
+ let version
+ try{
+  const data=read()
+  if(cloud)version=Cloud.deletionVersion(data,cloud)
+ }catch(err){return modal('Confira a ficha',notice(err.message)+btn('Voltar','close'))}
+ const scope=cloud?'A exclusão se aplica à conta e aos dispositivos sincronizados.':pc?.example!=null?'Este exemplo pode ser restaurado nas configurações. As alterações feitas nele serão perdidas.':'A exclusão vale só para este perfil local. Cópias em outras contas serão mantidas.'
+ const body=reset?'Vex, Ghost e Raven voltarão aos valores iniciais. Os exemplos apagados serão recriados. Suas fichas e rascunhos serão mantidos.':
+  '<strong>'+esc(pc.name)+'</strong> · '+roles[pc.role]+' · '+pc.hp+' PV<br>'+scope+' A ficha e seu histórico serão apagados sem opção de desfazer. Registros de mesa ficam separados.'
+ modal(reset?'Restaurar exemplos?':'Apagar ficha?', '<p>'+body+'</p><div class="storyTools">'+btn('Cancelar','close')+'<button type="button" class="red" id="confirmRoster">'+(reset?'Restaurar':'Apagar ficha')+'</button></div>')
+ const button=$('#confirmRoster')
+ button.previousElementSibling.focus()
+ button.onclick=async()=>{
+  if(button.disabled||!button.isConnected||!dialog.open)return
+  button.disabled=true
+  try{
+   const data=read()
+   if(cloud){
+    dialog.querySelectorAll('button').forEach(b=>b.disabled=true)
+    button.textContent='Apagando…'
+    await Cloud.erase(cloud,version)
+   }else{
+    if(reset){
+     const examples=defaults()
+     const existing=new Set(data.team.map(p=>p.example))
+     data.team=data.team.map(p=>p.example==null?p:examples[p.example])
+     data.team.push(...examples.filter(x=>!existing.has(x.example)))
+    }else{
+     data.team.splice(index,1)
+     for(const row of data.scene?.order||[]){
+      if(/^pc\d+$/.test(row.key)&&+row.key.slice(2)>index)row.key='pc'+(+row.key.slice(2)-1)
+     }
+    }
+    if(data.scene)data.scene.version++
+    data.rosterStamp=rosterStamp+1
+    localStorage.setItem(key,JSON.stringify(data))
+    installRoster(data)
+   }
+   if(key!==owner)return
+   if(button.isConnected)dialog.close()
+   render()
+   const next=reset?$('[data-do="settings"]'):$('article .open[href="#ficha/'+Math.min(index,team.length-1)+'"]')||$('main h1')
+   if(next){if(next.tagName==='H1')next.tabIndex=-1;next.focus()}
+  }catch(err){
+   if(owner===key&&button.isConnected)modal('Confira a lista',notice(err.name==='QuotaExceededError'?'Sem espaço local. Recarregue e confira as fichas.':err.message)+btn('Voltar','close'))
+  }
  }
 }

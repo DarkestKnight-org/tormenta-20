@@ -58,6 +58,35 @@ const Cloud=(()=>{
   if(!pc)throw Error('missing character')
   return pc
  }
+ function deletionVersion(data,k){
+  const meta=data.cloud?.[k]
+  if(!user||!navigator.onLine)throw Error('Conecte-se à internet para apagar uma ficha da conta.')
+  if(!meta?.version||meta.dirty||meta.deleted||conflicts.has(k))throw Error('Sincronize a ficha e resolva conflitos em Conta antes de apagar.')
+  if(meta.mesa)throw Error('Saia da mesa antes de apagar a ficha.')
+  return meta.version
+ }
+ async function erase(k,version){
+  const gen=generation
+  if(deletionVersion(read(),k)!==version)throw Error('A ficha mudou. Confira a versão atual.')
+  const marker={deleted:true,name:'Ficha apagada',role:0}
+  try{
+   const next=await result(client.rpc('red_salvar',{_id:k,_versao:version,_ficha:marker}))
+   if(gen!==generation)return
+   const data=read(),meta=state(data,k)
+   if(meta.version>=next)return
+   const row={ficha_local_id:k,versao:next,ficha_json:marker}
+   if(meta.dirty){
+    conflicts.set(k,row)
+    throw Error('Conflito')
+   }
+   apply(data,k,row)
+   install(data)
+   conflicts.delete(k)
+  }catch(e){
+   if(conflicts.has(k))throw Error('Há edições locais. Abra Conta para escolher o que manter.')
+   throw Error('Não foi possível confirmar a exclusão. Sincronize antes de tentar novamente.')
+  }finally{schedule(0)}
+ }
  function apply(data,k,row){
   const incoming=row.ficha_json
   if(modes.includes(k)){
@@ -65,6 +94,13 @@ const Cloud=(()=>{
    if(k==='draft')data.quickReview=!!incoming.review
    data.updated??={}
    data.updated[k]=Math.max(Date.now(),(data.updated[k]||0)+1)
+  }else if(incoming.deleted===true){
+   const index=data.team.findIndex(x=>x.cloudId===k)
+   if(index!==-1){
+    data.team=data.team.map(RED.restore)
+    data.team.splice(index,1)
+    data.rosterStamp=(data.rosterStamp||0)+1
+   }
   }else{
    const pc=RED.restore({...incoming,cloudId:k})
    const index=data.team.findIndex(x=>x.cloudId===k)
@@ -72,13 +108,12 @@ const Cloud=(()=>{
    else data.team[index]=pc
   }
   const slot=state(data,k)
-  Object.assign(slot,{version:row.versao,dirty:false,mesa:row.mesa_id||null,roomName:row.mesa_nome||null})
+  Object.assign(slot,{version:row.versao,deleted:incoming.deleted===true,dirty:false,mesa:row.mesa_id||null,roomName:row.mesa_nome||null})
  }
  function install(data){
   localStorage.setItem(key,JSON.stringify(data))
-  team=data.team.map(RED.restore)
+  installRoster(data)
   loadDrafts(data)
-  c=team[id]
  }
  function redraw(){
   waiting=dialog.open||document.activeElement?.matches('input,select,textarea')
@@ -212,6 +247,7 @@ const Cloud=(()=>{
    <p>As fichas locais ficam separadas desta conta.</p>
    <button class="red">${signup?'Cadastrar':'Entrar'}</button> ${btn(signup?'Já tenho conta':'Criar conta',signup?'net-account':'net-signup')}</form>`)
   const choices=[...conflicts].map(([k,row],i)=>{
+   if(row.ficha_json.deleted===true)return '<h3>'+esc(read().team.find(p=>p.cloudId===k)?.name||'Ficha')+'</h3><p>A ficha foi apagada na conta. Deseja guardar suas alterações em uma nova ficha?</p>'+btn('Salvar como nova ficha','net-mine:'+i)+' '+btn('Apagar também aqui','net-theirs:'+i)
    const name=isAdvanced(k)?advancedNames[k]:k==='street'?'Streetrat':k==='draft'?'Criação rápida':row.ficha_json.name
    return '<h3>'+esc(name)+'</h3><p>Há duas versões. Escolha qual manter. A outra será substituída.</p>'+btn('Manter local','net-mine:'+i)+' '+btn('Usar da nuvem','net-theirs:'+i)
   }).join('')
@@ -219,7 +255,8 @@ const Cloud=(()=>{
    btn('Sincronizar agora','net-refresh','wide')+btn('Copiar ficha local','net-import','wide')+btn('Sair da conta','net-logout','wide'))
  }
 
- let focusRow
+ const personalSheets=()=> (JSON.parse(localStorage.getItem('red.sheets.2')||'null')?.team||[]).map(RED.restore).filter(p=>p.example==null)
+ let focusRow,importList
  function action(a,i){
   if(a==='net-account')return account()
   if(a==='net-signup')return account(true)
@@ -230,8 +267,7 @@ const Cloud=(()=>{
    return modal('Sair da conta?', '<p>Os dados salvos ficam neste navegador, separados por conta. Mudanças pendentes voltarão a sincronizar ao entrar aqui novamente.</p><form id="logoutForm"><button class="red">Sair</button></form>')
   }
   if(a==='net-import'){
-   const localData=JSON.parse(localStorage.getItem('red.sheets.2')||'null')
-   const list=localData?.team?.slice(3)||[]
+   const list=importList=personalSheets()
    return modal('Copiar ficha local',list.length?
     '<form id="importForm"><label>Ficha<select name="copy">'+list.map((p,j)=>'<option value="'+j+'">'+esc(p.name)+'</option>').join('')+'</select></label><p>Uma cópia será enviada à sua conta. A original ficará no modo local.</p><button class="red">Copiar</button></form>':'<p>Nenhuma ficha local criada neste navegador.</p>')
   }
@@ -239,7 +275,16 @@ const Cloud=(()=>{
    const [k,row]=[...conflicts][i]||[]
    if(!row)return account()
    const data=read()
+   if(state(data,k).version>=row.versao){conflicts.delete(k);return account()}
    if(a==='net-theirs')apply(data,k,row)
+   else if(row.ficha_json.deleted===true){
+    const pc=data.team.find(p=>p.cloudId===k)
+    if(pc){
+     pc.cloudId='pc:'+crypto.randomUUID()
+     state(data,pc.cloudId).dirty=true
+    }
+    apply(data,k,row)
+   }
    else{
     const meta=state(data,k)
     meta.version=row.versao;meta.mesa=row.mesa_id;meta.roomName=row.mesa_nome;meta.dirty=true;meta.seq++
@@ -289,7 +334,8 @@ const Cloud=(()=>{
    if(!user)return
    if(f.id==='logoutForm'){await result(client.auth.signOut({scope:'local'}));activate(null);return}
    if(f.id==='importForm'){
-    const original=JSON.parse(localStorage.getItem('red.sheets.2')).team[Number(values.get('copy'))+3]
+    const original=importList[Number(values.get('copy'))]
+    if(!personalSheets().some(p=>JSON.stringify(p)===JSON.stringify(original)))return action('net-import')
     const pc=RED.restore({...original,cloudId:'pc:'+crypto.randomUUID()})
     team.push(pc)
     if(!persist('team','update',pc)){team.pop();throw Error('storage')}
@@ -348,5 +394,5 @@ const Cloud=(()=>{
    }
   }finally{schedule(0)}
  }
- return {battle,playerScene,saveBattle,init,uid,label,statusLine,mark,master,roomButton,action,submit,remote}
+ return {erase,deletionVersion,battle,playerScene,saveBattle,init,uid,label,statusLine,mark,master,roomButton,action,submit,remote}
 })()
