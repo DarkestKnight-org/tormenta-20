@@ -97,7 +97,7 @@ function test(i,attack=false){
   const damage=weapon&&success?Array.from({length:profile.dice},()=>die(6)):[]
   const result=name+' · '+parts+(weapon&&RED.career(c,1)?.special?.points?.[3]?' + Precisão '+RED.career(c,1).special.points[3]:'')+(injuries?' − Lesão '+injuries:'')+(luck?' + Sorte '+luck:'')+(mod?' + ('+mod+')':'')+' + d10 ['+d+']'+(extra?' '+(extra>0?'+ ':'− ')+'d10 ['+Math.abs(extra)+']':'')+' = '+total+' vs. DV '+dv+(damage.length?' · Dano ['+damage.join(', ')+'] = '+damage.reduce((a,b)=>a+b,0)+(damage.filter(v=>v===6).length>=2&&!c.ammoTypes[c.gun]?.id.includes('rubber')?' · Crítica':''):'')
   const title=success?'Sucesso':'Falha'
-  log(c,title+' · '+result)
+  if(!log(c,title+' · '+result))return
   modal(title,'<p>'+esc(result)+'</p>'+btn('Concluir','close','red'))
  }
 }
@@ -107,7 +107,7 @@ function deathSave(){
  const {d,total,dead,deathPenalty}=RED.death(c)
  const result='Teste de morte · '+d+' + '+(c.deathPenalty+RED.deathBase(c))+' = '+total+' vs. BODY '+c.stats.BODY
  Object.assign(c,{dead,deathPenalty})
- log(c,result+(dead?' · Morte':' · Sobreviveu'))
+ if(!log(c,result+(dead?' · Morte':' · Sobreviveu')))return
  modal(dead?'Morte':'Sobreviveu', '<p>'+result+'</p>'+btn('Fechar','close'))
 }
 function historyList(){

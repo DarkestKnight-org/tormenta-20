@@ -242,7 +242,8 @@ const Roles=(()=>{
     result='Reforços · d10 '+d+(delay?' · '+delay+' rodada(s) · '+['4 seguranças · NC 8, SP 7, PV 20','4 policiais · NC 10, SP 7, PV 25','2 agentes · NC 14, SP 13, PV 35','1 agente · NC 16, SP 15, PV 50','2 C-SWAT · NC 15, SP 18, PV 35','2 federais · NC 14, SP 11, PV 35'][+f.unit.value+Number(delay===6&&rank<10)]+(delay===6&&rank===10?' · Duas equipes':''):' · Sem resposta')
     if(!Cloud.uid()&&Encounter.playerView(p,id))return spend(p,result)
    }else if(r===9){p.vehicle=+f.vehicle.value;result='Em uso · '+f.vehicle.selectedOptions[0].text}
-   log(p,result);show(abilities[r],'<p>'+esc(result)+'</p>'+btn('Concluir','close'))
+   if(!log(p,result))return
+   show(abilities[r],'<p>'+esc(result)+'</p>'+btn('Concluir','close'))
   }
  }
  return {summary,edit,finish,play,valid,get,options,names,jobs,drugs,hints,vehicles}

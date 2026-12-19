@@ -30,11 +30,11 @@ function quickCharacter(name,role){
 }
 const defaults=()=>[character('Vex',0,28),character('Ghost',1,15),character('Raven',2)].map((p,example)=>({...p,example}))
 let team=defaults(), street, draft, tab=0, route, id, c, local=true
-let key,locked,rosterStamp
+let key,locked,rosterStamp,savedTeam
 function loadAccount(uid){
  Architecture.clear()
  key=uid?'red.sheets.2.'+new URL(RED_SUPABASE.url).hostname+'.'+uid:'red.sheets.2'
- locked=false;local=true;rosterStamp=0;team=defaults();for(const mode of Object.keys(advancedNames))advancedDrafts[mode]=null
+ savedTeam=null;locked=false;local=true;rosterStamp=0;team=defaults();for(const mode of Object.keys(advancedNames))advancedDrafts[mode]=null
  street=null;draft=null;pending.clear();quickReview=false
  try {
   const raw=localStorage.getItem(key)
@@ -42,6 +42,7 @@ function loadAccount(uid){
   if(!Array.isArray(data.team))throw Error()
   rosterStamp=data.rosterStamp||0
   team=data.team.map(RED.restore)
+  savedTeam=JSON.stringify(data.team)
   loadDrafts(data)
  } catch {local=false;locked=true}
 }
@@ -57,6 +58,8 @@ const hp=p=>`<div class="life"><strong>${p.hp} / ${RED.maxHP(p.stats)} PV</stron
 function modal(title,content){
  dialog.innerHTML=`<div class="row"><h2 id="modalTitle">${title}</h2><button aria-label="Fechar" data-do="close">${icon('close')}</button></div>${content}`
  if(!dialog.open)dialog.showModal()
+ else (dialog.querySelector('[autofocus]')||dialog.querySelector('button')).focus()
+ dialog.scrollTop=0
 }
 dialog.addEventListener('close',()=>{
  if(dialog.open)return
@@ -117,7 +120,7 @@ function sheet(){
  (c.role&&c.gun?btn(byId.get(c.gun).name+icon('die'),'attack','wide'):'')+roll(0)+roll(2)+'<h3>Histórico</h3>' + '<div class="history">'+historyList()+'</div>']
  return `${location.hash.endsWith('/mesa')?back('mestre','Área do mestre'):back('personagens','Personagens')}
  ${c.cloudId?Cloud.statusLine():""}${Encounter.playerView(c,id)}<div class="sticky"><div class="fixed"><div class="person">${identity(c)}</div>${hp(c)}</div>
- <div class="tabs">${tabs.map((t,i)=>btn(t,'tab:'+i,i===tab?'current':'')).join('')}</div>
+ <div class="tabs" role="group" aria-label="Seções da ficha">${tabs.map((t,i)=>'<button type="button" data-do="tab:'+i+'" aria-pressed="'+(i===tab)+'" class="'+(i===tab?'current':'')+'">'+t+'</button>').join('')}</div>
  <button class="help red" aria-label="Regras da ficha" data-do="help">${icon('book')}</button></div>
  <div class="sheet">${parts.map((x,i)=>`<section class="panel ${tab===i?'active':''}"><h2>${tabs[i]}</h2>${x}</section>`).join('')}</div>
  `
@@ -139,16 +142,29 @@ function render(){
  updateNotice()
  $('footer').innerHTML=`<span>${icon('chip')} ${local?(Cloud.uid()?'Conta conectada':'Modo local'):'Sem salvamento'} <b>//</b> Protótipo</span><span>${icon('pin')} Night City, CA</span>`
 }
-window.onhashchange=()=>{dialog.close();tab=0;render();window.scrollTo(0,0)}
+window.onhashchange=()=>{
+ dialog.close();tab=0;render();window.scrollTo(0,0)
+ const heading=$('main h1')||$('.fixed h2')
+ if(heading&&!$('main :focus')){heading.tabIndex=-1;heading.focus({preventScroll:true})}
+}
 render()
 Cloud.init()
 const die=n=>Math.floor(Math.random()*n)+1
 function log(p,s){
  const filter=$('#filterSkills')?.value,scroll=$('.skillList')?.scrollTop
  p.log.unshift(new Date().toLocaleString('pt-BR')+' · '+s)
- p.log.length=Math.min(100,p.log.length);save(p);render()
+ p.log.length=Math.min(100,p.log.length)
+ if(!save(p)){
+  if(savedTeam)team=JSON.parse(savedTeam).map(RED.restore)
+  else team=defaults()
+  render()
+  modal('Ação cancelada','<p role="alert">'+esc(storageError)+'</p>'+btn('Voltar','close'))
+  return false
+ }
+ render()
  if(filter){$('#filterSkills').value=filter;$('#filterSkills').dispatchEvent(new Event('input',{bubbles:true}))}
  if(scroll)$('.skillList').scrollTop=scroll
+ return true
 }
 function adjust(n){
  const p=n===-1?Cloud.remote():team[n]
@@ -168,6 +184,7 @@ function preview(){
 document.addEventListener('submit',e=>{
  e.preventDefault()
  const f=e.target
+ if(!f.isConnected||f.closest('dialog:not([open])'))return
  if(f.id==='addActor'){Encounter.add(f);return}
  if(['authForm','tableForm','joinForm','logoutForm','importForm'].includes(f.id)||(f.id==='health'&&f.dataset.id==='-1')){Cloud.submit(f);return}
  if(f.id==='street'){if(isAdvanced(route))advancedAction('next');else streetAction('next');return}
@@ -176,6 +193,8 @@ document.addEventListener('submit',e=>{
  quickReview=true;saveDraft('draft');location.hash='revisao'
  }
  if(f.id==='health'){
+ if(!dialog.open||f.dataset.applied)return
+ f.dataset.applied='1'
  const p=team[f.dataset.id],next=preview()
  const change=$('#preview').textContent
  Object.assign(p,next);dialog.close();log(p,change)
@@ -256,6 +275,7 @@ document.onclick=e=>{
 function installRoster(data){
  const changed=(data.rosterStamp||0)!==rosterStamp
  rosterStamp=data.rosterStamp||0
+ savedTeam=JSON.stringify(data.team)
  team=data.team.map(RED.restore)
  if(changed&&route==='ficha'){
   dialog.close()

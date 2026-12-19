@@ -14,7 +14,7 @@ const Architecture=(()=>{
   const levels=floors.map((x,i)=>'<button type="button" data-floor="'+i+'" aria-pressed="'+(at===i)+'">'+(i+1)+' · '+x.kind+'</button>').join('')
   show('Arquitetura NET','<p>Privado nesta aba até recarregar ou trocar de perfil. Use seu próprio dispositivo. Comunique apenas o que o grupo descobriu.</p>'+
    '<div class="netGrid">'+levels+'</div><div class="netGrid"><button id="extend">Adicionar andar</button><button id="shrink">Retirar último</button></div>'+
-   '<form id="floorEdit"><h3>Andar '+(at+1)+' · Rodada '+turn+'</h3>'+
+   '<form id="floorEdit" autocomplete="off"><h3>Andar '+(at+1)+' · Rodada '+turn+'</h3>'+
    select('kind','Conteúdo',kinds.map(k=>[k,k]))+
    (!black&&f.kind!=='Vazio'?numberField('dv','DV privada · padrões 6 / 8 / 10 / 12',f.dv,1,99):'')+
    (black?[0,1,2].map(i=>select('ice'+i,'Black ICE '+(i+1),i?[['','Nenhuma'],...options]:options)).join(''):'')+

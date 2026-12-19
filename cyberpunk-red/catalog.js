@@ -36,7 +36,7 @@ function compendium(owner=null){
   results.innerHTML=matches.slice(start,start+25).map(x=>`
    <details class="entry"><summary><span>${esc(x.name)}<small>${esc(x.en)} · ${x.category}</small></span><b>${price(x)}</b></summary>
    ${info(x)}
-   ${canCarry(x)?`<div class="assign">${owner===null?`<select aria-label="Personagem">${team.map((p,j)=>`<option value="${j}">${esc(p.name)}</option>`).join('')}</select>`:''}
+   ${canCarry(x)&&team.length?`<div class="assign">${owner===null?`<select aria-label="Personagem">${team.map((p,j)=>`<option value="${j}">${esc(p.name)}</option>`).join('')}</select>`:''}
    <button data-add="${x.id}" class="red">Adicionar${owner===null?' à ficha':' a '+esc(team[owner].name)}</button></div><small role="status"></small>`:
    x.skillIndex!==undefined&&owner!==null?btn('Testar perícia','test:'+x.skillIndex):''}
    </details>`).join('')||'<p>Tente outro termo ou aumente o limite de preço.</p>'
@@ -52,10 +52,11 @@ function compendium(owner=null){
   const x=byId.get(button.dataset.add)
   if(!x)return
   const p=team[owner??Number(button.parentElement.querySelector('select').value)]
+  if(!p||!button.isConnected||!dialog.open)return
   const item=p.bag[x.id]??={qty:0}
   item.qty++
   if(x.category==='Munições'&&p.reserves)p.reserves.push({id:x.id,type:variants(x).length===1?variants(x)[0]:'',qty:1})
-  log(p,'Inventário +1 · '+x.name)
+  if(!log(p,'Inventário +1 · '+x.name))return
   button.parentElement.nextElementSibling.textContent=p.name+' · '+item.qty+' no inventário'+(local?'':' · Não salvo')
  }
  show()
@@ -80,6 +81,9 @@ function changeItem(key,remove){
   modal('Deck conectado',notice('Faça Jack Out antes de alterar o equipamento da NET.'));return
  }
  if(remove){
+  if(c.net?.slots.some(slot=>slot.saved)&&(key==='red.hardware.backup-drive'||c.net.slots.some(slot=>slot.saved&&Net.item(slot.saved)?.id===key))){
+   modal('Programa em backup',notice('Restaure o backup antes de remover este item.'));return
+  }
   if(item.qty===1&&(c.gun===key||c.suit===key))return
   if(x.category==='Munições'){
    c.reserves=Fight.reserves(c)
@@ -98,7 +102,7 @@ function changeItem(key,remove){
   if(c.gun)c.bag[c.gun].ammo=c.ammo
   c.gun=key;c.ammo=item.ammo??(c.effects?0:x.capacity)
  }else return
- log(c,(remove?'Inventário −1 · ':'Equipado · ')+x.name)
+ if(!log(c,(remove?'Inventário −1 · ':'Equipado · ')+x.name))return
  inventory()
 }
 function combatPanel(){
