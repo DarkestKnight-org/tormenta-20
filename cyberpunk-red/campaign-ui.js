@@ -154,7 +154,12 @@ const CampaignUI=(()=>{
    try{
     if(navigator.locks)await navigator.locks.request(owner+'-campaign',commit)
     else commit()
-   }catch(err){if(f.isConnected){$('#netError').textContent=err.message;$('#netError').scrollIntoView({block:'nearest'})}}
+   }catch(err){
+    if(!f.isConnected)return
+    if(c===p&&key===owner&&!locked){busy=false;update()}
+    $('#netError').textContent=err.message
+    $('#netError').scrollIntoView({block:'nearest'})
+   }
   }
  }
  return {home,button}

@@ -18,7 +18,7 @@ const InterfaceUI=(()=>{
    const free=['Próximo turno','Distância','Desconexão','Decisão','Encontro','Ataque ICE','ICE própria','Defender','Avançar','Voltar','Copiar arquivo','Senha conhecida','Instalar'].includes(a)
    const blocked=physical?n.meat||n.spent||n.online&&!g.vision:!free&&!available
    const disabled=blocked||a==='Jack In'&&(!g.ready||n.wall||n.meters>Net.range(n))||a==='Backdoor'&&n.opened.includes(n.floor)||a==='Instalar'&&inScene||
-    a==='Programa'&&n.slots[i].rez==null&&(n.used.includes(i)||n.once.includes(i))||
+    a==='Programa'&&!(n.slots[i].rez>0)&&(n.used.includes(i)||n.once.includes(i))||
     a==='Voltar'&&n.floor===1||a==='Slide'&&n.slide||a==='Operar'&&n.nodes[i].last===n.turn||
     n.pending&&!['Decisão','Jack Out','Distância','Desconexão','Próximo turno'].includes(a)
    return '<button type="button" data-net="'+a+'" data-index="'+esc(i)+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
@@ -29,8 +29,8 @@ const InterfaceUI=(()=>{
   const slots=n.slots.map(({k,rez,saved},i)=>{
    if(!k)return saved?'<p>'+Net.item(saved).en+' em backup</p>':''
    const x=Net.item(k)
-   return '<div class="slot"><div><b>'+esc(x.en)+'</b><small>'+(rez==null?(Net.hardware(k)?'Hardware':n.used.includes(i)||n.once.includes(i)?'Usado':'Instalado'):'REZ '+esc(rez))+' · '+Net.cost(k)+' esp.</small></div>'+
-    (n.online&&!Net.hardware(k)?action('Programa',rez!=null?'Desativar':Net.attack[k]!=null?'Atacar':'Ativar',i):'')+'</div>'
+   return '<div class="slot"><div><b>'+esc(x.en)+'</b><small>'+(!(rez>0)?(Net.hardware(k)?'Hardware':n.used.includes(i)||n.once.includes(i)?'Usado':'Instalado'):'REZ '+esc(rez))+' · '+Net.cost(k)+' esp.</small></div>'+
+    (n.online&&!Net.hardware(k)?action('Programa',rez>0?'Desativar':Net.attack[k]!=null?'Atacar':'Ativar',i):'')+'</div>'
   }).join('')
   const targets=n.enemies.flatMap((e,j)=>e.hunt&&e.rez?[[j,Net.item(e.k).name+' · REZ '+esc(e.rez)]]:[])
   const missing=!g.ready?'<p>Adicione cyberdeck, conexão neural e plugues pelo inventário.</p>':''
@@ -51,7 +51,8 @@ const InterfaceUI=(()=>{
   const fail=e=>{$('#netError').textContent=e.message;$('#netError').scrollIntoView({block:'nearest'})}
   function apply(input){
    try{
-    if(owner!==key||pc!==c||locked)throw Error('Perfil alterado. Reabra a ficha.')
+    if(owner!==key||locked)throw Error('Perfil alterado. Reabra a ficha.')
+    if(pc!==c)throw Error('Outra aba ou dispositivo atualizou a ficha. Reabra a Interface.')
     const stored=JSON.parse(localStorage.getItem(key)||'{}')
     if(stored.team&&JSON.stringify(stored.team.map(RED.restore))!==JSON.stringify(team.map(RED.restore))||
        !Cloud.uid()&&scene.scene.version!==(stored.scene?.version||0))throw Error('Outra aba alterou a mesa. Recarregue a ficha.')
@@ -83,14 +84,15 @@ const InterfaceUI=(()=>{
    const attacker=a==='Programa'&&Net.attack[k]!=null
    const check=['Backdoor','Control','Eye-Dee','Virus'].includes(a)
    if(a==='Instalar'){
-    const copy=keys.slice()
+    const copy=keys.slice(),options=g.options.slice()
+    for(const {saved} of n.slots)if(saved&&options.includes(saved))options.splice(options.indexOf(saved),1)
     fields=select('deck','Cyberdeck',g.decks.map(d=>[d,byId.get('red.equipamentos.cyberdeck-'+d+'-quality').name]))+
-     g.options.map((v,j)=>{
+     options.map((v,j)=>{
       const pos=copy.indexOf(v)
       if(pos>=0)copy.splice(pos,1)
       return '<label class="tick"><input type="checkbox" name="slot" value="'+v+'" '+(pos>=0?'checked':'')+'>'+Net.item(v).en+' · '+Net.cost(v)+'</label>'
      }).join('')
-    note='Uma hora por instalação ou remoção. Trocar de deck usa uma ação física. Prepare fora do combate. Remover o backup apaga seu conteúdo.'
+    note='Uma hora por instalação ou remoção. Trocar de deck usa uma ação física. Prepare fora do combate. Para preservar as cópias, restaure o backup antes de remover o dispositivo. p. 368.'
    }else if(a==='Distância')fields=numberField('meters','Distância em metros',n.meters,0,999)+flag('wall','Barreira entre você e o ponto',n.wall)
    else if(a==='Avançar')fields=flag('password','Há senha neste andar',!n.opened.includes(n.floor))
    else if(a==='Defender'){
@@ -109,8 +111,8 @@ const InterfaceUI=(()=>{
    }else if(attacker||a==='Zap'||a==='Slide'){
     const anti=attacker&&!['sword','banhammer'].includes(k)
     fields=select('enemy','Alvo',[...(anti?[]:targets),...(a==='Slide'?[]:anti?[['runner','Netrunner']]:[['program','Programa externo'],...(attacker?[]:[['runner','Netrunner']])])])+
-     (a==='Slide'?flag('forward','Avançar pela senha já liberada',n.floor===1):numberField('def','DEF ou Interface do alvo externo',4,0,99))+(anti?flag('flak','Alvo com Flak'):'')
-    note=a==='Slide'?'Fuja para o andar anterior livre. O mestre reposiciona a ICE.':attacker?Net.item(k).detail:'Contra DEF ou Interface + 1d10. Dano de 1d6.'
+     (a==='Slide'?flag('forward','Avançar em vez de recuar',n.floor===1)+flag('password','Há senha no caminho à frente',!n.opened.includes(n.floor)):numberField('def','DEF ou Interface do alvo externo',4,0,99))+(anti?flag('flak','Alvo com Flak'):'')
+    note=a==='Slide'?'Escolha um andar vizinho livre. Uma senha fechada impede o avanço. O mestre reposiciona a ICE. p. 200.':attacker?Net.item(k).detail:'Contra DEF ou Interface + 1d10. Dano de 1d6.'
    }else if(a==='Desconexão')note='Saída insegura. Todas as ICE encontradas ainda com REZ aplicam seus efeitos.'
    else if(a==='Próximo turno')note='Encerrar o turno atual e renovar as ações?'
    else if(a==='Scanner')note='O mestre indica os pontos de acesso encontrados.'

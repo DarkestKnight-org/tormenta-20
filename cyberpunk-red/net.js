@@ -168,6 +168,16 @@ const Net=(()=>{
    n.deck=input.deck;p.net=n
    validate(p,input.keys)
    const previous=n.slots.slice()
+   const backups=previous.filter(x=>x.saved)
+   if(backups.length){
+    require(input.keys.includes('backup-drive'),'Restaure os programas antes de remover o Backup Drive.')
+    const stock=inventory(p).options
+    for(const key of [...backups.map(x=>x.saved),...input.keys]){
+     const pos=stock.indexOf(key)
+     require(pos>=0,'Cópia em backup. Use Restaurar backup antes de instalar.')
+     stock.splice(pos,1)
+    }
+   }
    n.slots=input.keys.map(k=>{
     const pos=previous.findIndex(x=>x.k===k)
     return pos<0?{k}:previous.splice(pos,1)[0]
@@ -186,9 +196,9 @@ const Net=(()=>{
   }else if(a==='Física'||a==='Scanner'||a==='Apagar fogo'||a==='Restaurar'){
    charge(true)
    if(a==='Scanner')test(a)
-   if(a==='Apagar fogo')n.fire=false
+   if(a==='Apagar fogo'){require(n.fire,'Não há fogo para apagar.');n.fire=false}
    if(a==='Restaurar'){
-    require(has(n,'backup-drive'),'Sem backup.')
+    require(has(n,'backup-drive')&&n.slots.some(x=>x.saved),'Sem backup.')
     validate(p,n.slots.map(x=>x.k||x.saved).filter(Boolean))
     for(const x of n.slots)if(x.saved){x.k=x.saved;delete x.saved}
    }
@@ -254,11 +264,11 @@ const Net=(()=>{
      if(a==='Programa'){
       require(k&&!hardware(k),'Programa indisponível.')
       text=item(k).name
-      if(slot.rez!=null){delete slot.rez;text+=' desativado'}
+      if(slot.rez>0){delete slot.rez;text+=' desativado'}
       else{
        require(!n.used.includes(i)&&!n.once.includes(i),'Esta cópia já foi usada.')
        if(defender.includes(k)){
-        require(!n.slots.some(x=>x.k===k&&x.rez!=null),'Já há uma cópia em execução.')
+        require(!n.slots.some(x=>x.k===k&&x.rez>0),'Já há uma cópia em execução.')
         n.once.push(i)
        }
        if(k==='superglue')n.once.push(i)
@@ -280,7 +290,11 @@ const Net=(()=>{
       require(node&&node.last!==n.turn,'Nó indisponível.');node.last=n.turn;text+=' · Nó '+i
      }else if(a==='Slide'||a==='Zap'){
       const slide=a==='Slide'
-      if(slide){require(live&&!n.slide&&(n.floor>1||input.forward&&n.opened.includes(n.floor)),'Slide exige perseguição e um andar adjacente livre. Uma vez por turno.');n.slide=true}
+      if(slide){
+       const free=input.forward?!(n.lock>=n.turn)&&(input.password===false||n.opened.includes(n.floor)):n.floor>1
+       require(live&&!n.slide&&free,'Slide exige perseguição e um andar adjacente livre. Uma vez por turno. p. 200.')
+       n.slide=true
+      }
       const def=live?ice[enemy.k][slide?0:3]:input.def
       const penalty=slide?-2*n.enemies.filter(x=>x.skunk&&x.rez).length:0
       if(test(a,check(def,0).total,penalty).success){

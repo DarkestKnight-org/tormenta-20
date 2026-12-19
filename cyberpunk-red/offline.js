@@ -1,6 +1,6 @@
 // Cache apenas dos arquivos públicos do site. Alterar a versão junto com os arquivos.
 const prefix='red-local:'+self.registration.scope+':'
-const cacheName=prefix+'10'
+const cacheName=prefix+'11'
 const root=new URL(self.registration.scope)
 const files=['index.html','style.css','catalog-data.js','rules.js','catalog.js','sheet.js','templates.js','lifepath.js','loadouts.js','streetrat.js','advanced.js','advanced-ui.js','drafts.js','vendor/supabase.js','supabase-config.js','supabase_client.js','combat.js','encounter.js','net.js','net-ui.js','roles.js','architecture.js','campaign.js','campaign-ui.js','app.js','assets/500.woff2','assets/700.woff2','assets/900.woff2','assets/team.png','assets/roles.png','assets/night.png']
 const urls=files.map(path=>new URL(path,root).href)

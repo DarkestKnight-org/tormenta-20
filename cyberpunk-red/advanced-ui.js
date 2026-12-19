@@ -148,13 +148,26 @@ function refreshAdvanced(top=false,selector){
  else if(target){
   target.focus({preventScroll:true})
   if(top||selector)target.scrollIntoView({block:top?'start':'center'})
-  else window.scrollBy(0,target.getBoundingClientRect().top-offset)
+  else{
+   const balance=$('#street .balance')
+   const gap=balance&&getComputedStyle(balance).position==='sticky'?balance.offsetHeight+12:12
+   const safe=Math.max(gap,Math.min(offset,innerHeight-target.offsetHeight-12))
+   window.scrollBy(0,target.getBoundingClientRect().top-safe)
+  }
  }else if(top)window.scrollTo(0,0)
 }
 const currentProduct=()=>byId.get($('[data-field=product]').value)
 const variantValue=()=>$('[data-field=variant]')?.value||''
 document.addEventListener('keydown',event=>{
  if(event.key==='Enter'&&['findItem','findSkill'].includes(event.target.id))event.preventDefault()
+ const el=event.target
+ if(!isAdvanced(route)||event.altKey||event.metaKey||event.ctrlKey||event.shiftKey)return
+ if(!['Home','End'].includes(event.key)||!el.matches('#street select[data-field]'))return
+ if(!['levels','points','culture','extraLevel'].includes(el.dataset.field.split(':')[0]))return
+ // No WebKit, End pode rolar o documento e ocultar a perícia atrás do saldo fixo.
+ event.preventDefault()
+ el.selectedIndex=event.key==='Home'?0:el.options.length-1
+ advancedInput(el)
 })
 function advancedInput(el){
  const s=advancedDrafts[route]

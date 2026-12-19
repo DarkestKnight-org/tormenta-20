@@ -125,6 +125,7 @@ const Encounter=(()=>{
      next[Number(k.slice(2))]=all[k]
     }
     localStorage.setItem(key,JSON.stringify({...data,scene:s,team:next}))
+    savedTeam=JSON.stringify(next)
     team=next
    }
    if(key!==owner)return

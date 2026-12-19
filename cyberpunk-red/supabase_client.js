@@ -3,7 +3,7 @@ const Cloud=(()=>{
  const config=window.RED_SUPABASE
  const configured=!!(config?.url && config.publishableKey?.startsWith('sb_publishable_'))
  let client,user,channel,timer,waiting=false,running=false,again=false,generation=0,status='',selected='',mesas=[],active=[],conflicts=new Map()
- let visibleScenes={}
+ let visibleScenes={},shownConflicts=[]
  const label=()=>user?'Conta':'Entrar'
  const uid=()=>user?.id
  const msg=e=>{
@@ -112,7 +112,7 @@ const Cloud=(()=>{
  }
  function install(data){
   localStorage.setItem(key,JSON.stringify(data))
-  installRoster(data)
+  if(savedTeam!==JSON.stringify(data.team))installRoster(data)
   loadDrafts(data)
  }
  function redraw(){
@@ -167,7 +167,7 @@ const Cloud=(()=>{
    for(const row of own){
     const k=row.ficha_local_id,m=state(data,k)
     if(isAdvanced(k)&&!config.advancedDrafts)continue
-    if(row.versao<=m.version)continue
+    if(row.versao<=m.version){conflicts.delete(k);continue}
     if(m.dirty||pending.has(k)||((editingMode()===k||route==='ficha'&&c?.cloudId===k)&&
        (dialog.open||document.activeElement?.matches('input,select,textarea')))){
      conflicts.set(k,row);continue
@@ -184,9 +184,10 @@ const Cloud=(()=>{
   if((next?.id||null)===(user?.id||null))return
   generation++;clearTimeout(timer)
   if(channel)client.removeChannel(channel)
-  channel=null;visibleScenes={};conflicts.clear();mesas=[];active=[];selected=''
+  channel=null;visibleScenes={};shownConflicts=[];focusRow=null;importList=[];conflicts.clear();mesas=[];active=[];selected=''
   user=next
   dialog.close()
+  dialog.replaceChildren()
   loadAccount(user?.id)
   if(!initial&&route!=='personagens'&&route!=='mestre')location.hash='personagens'
   status=user?'Sincronizando…':''
@@ -240,13 +241,16 @@ const Cloud=(()=>{
   }).join('')||'<p>Compartilhe o código com o grupo. Cada jogador entra pela sua ficha em Personagens.</p>'}`:'<p>Crie uma mesa para receber seus jogadores.</p>')
  }
  function account(signup=false){
+  if(!user&&pending.size)return modal('Rascunho pendente','<p>Salve o rascunho neste dispositivo antes de entrar na conta.</p>'+btn('Voltar','close'))
   if(!client)return modal('Conta online','<p>O Supabase ainda não está configurado neste site. As fichas locais continuam disponíveis.</p>'+btn('Voltar','close'))
   if(!user)return modal(signup?'Criar conta':'Entrar',`<form id="authForm">${signup?'<label>Nome<input name="nickname" maxlength="60" required autocomplete="nickname"></label>':''}
    <label>E-mail<input name="email" autocomplete="email" required type="email"></label>
    <label>Senha<input name="password" type="password" autocomplete="${signup?'new-password':'current-password'}" minlength="6" required></label>
    <p>As fichas locais ficam separadas desta conta.</p>
    <button class="red">${signup?'Cadastrar':'Entrar'}</button> ${btn(signup?'Já tenho conta':'Criar conta',signup?'net-account':'net-signup')}</form>`)
-  const choices=[...conflicts].map(([k,row],i)=>{
+  const localCopy=read()
+  shownConflicts=[...conflicts].map(([k,row])=>[k,row,localCopy.cloud?.[k]?.seq])
+  const choices=shownConflicts.map(([k,row],i)=>{
    if(row.ficha_json.deleted===true)return '<h3>'+esc(read().team.find(p=>p.cloudId===k)?.name||'Ficha')+'</h3><p>A ficha foi apagada na conta. Deseja guardar suas alterações em uma nova ficha?</p>'+btn('Salvar como nova ficha','net-mine:'+i)+' '+btn('Apagar também aqui','net-theirs:'+i)
    const name=isAdvanced(k)?advancedNames[k]:k==='street'?'Streetrat':k==='draft'?'Criação rápida':row.ficha_json.name
    return '<h3>'+esc(name)+'</h3><p>Há duas versões. Escolha qual manter. A outra será substituída.</p>'+btn('Manter local','net-mine:'+i)+' '+btn('Usar da nuvem','net-theirs:'+i)
@@ -272,9 +276,12 @@ const Cloud=(()=>{
     '<form id="importForm"><label>Ficha<select name="copy">'+list.map((p,j)=>'<option value="'+j+'">'+esc(p.name)+'</option>').join('')+'</select></label><p>Uma cópia será enviada à sua conta. A original ficará no modo local.</p><button class="red">Copiar</button></form>':'<p>Nenhuma ficha local criada neste navegador.</p>')
   }
   if(a==='net-mine'||a==='net-theirs'){
-   const [k,row]=[...conflicts][i]||[]
-   if(!row)return account()
+   const [k,row,seq]=shownConflicts[i]||[]
    const data=read()
+   if(!row||conflicts.get(k)?.versao!==row.versao||data.cloud?.[k]?.seq!==seq){
+    notify('As versões mudaram. Confira os conflitos novamente.')
+    return account()
+   }
    if(state(data,k).version>=row.versao){conflicts.delete(k);return account()}
    if(a==='net-theirs')apply(data,k,row)
    else if(row.ficha_json.deleted===true){
@@ -289,7 +296,11 @@ const Cloud=(()=>{
     const meta=state(data,k)
     meta.version=row.versao;meta.mesa=row.mesa_id;meta.roomName=row.mesa_nome;meta.dirty=true;meta.seq++
    }
-   install(data);conflicts.delete(k);dialog.close();render();schedule(0);return
+   try{install(data)}catch{
+    notify('Não foi possível salvar a escolha. Confira o espaço livre e tente novamente.')
+    return
+   }
+   conflicts.delete(k);dialog.close();render();schedule(0);return
   }
   if(a==='net-create')return modal('Nova mesa','<form id="tableForm"><label>Nome da mesa<input name="room" maxlength="64" required pattern=".*\\S.*"></label><button class="red">Criar mesa</button></form>')
   if(a==='net-join'){

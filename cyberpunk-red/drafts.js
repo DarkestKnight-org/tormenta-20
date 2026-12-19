@@ -42,9 +42,14 @@ function persist(section,action='update',character=null){
  const isDraft=modes.includes(section)
  try{
   if(locked)throw Error()
-  const data=JSON.parse(localStorage.getItem(key)||'null')||{team}
+  const stored=localStorage.getItem(key)
+  const data=JSON.parse(stored||'null')||{team}
   if(!Array.isArray(data.team))throw Error()
-  if((!isDraft||action==='confirm')&&(data.rosterStamp||0)!==rosterStamp)throw Error('Lista alterada')
+  if((!isDraft&&stored!==null&&JSON.stringify(data.team)!==savedTeam)||
+     (!isDraft||action==='confirm')&&(data.rosterStamp||0)!==rosterStamp){
+   storageError='Outra aba alterou as fichas. A ação foi cancelada. Recarregue antes de tentar novamente.'
+   return false
+  }
   if(!isDraft)data.team=team
   else{
    const previous=data.updated?.[section]||0
@@ -60,6 +65,7 @@ function persist(section,action='update',character=null){
   }
   Cloud.mark(data,section,action,character)
   localStorage.setItem(key,JSON.stringify(data))
+  if(!isDraft||action==='confirm'||stored===null)savedTeam=JSON.stringify(data.team)
   if(isDraft){
    pending.delete(section)
    stamps[section]=data.updated[section]
@@ -76,7 +82,7 @@ function persist(section,action='update',character=null){
  }catch{
   local=false
   if(isDraft)pending.add(section)
-  storageError='Não foi possível salvar. Mantenha a aba aberta e verifique o espaço e as permissões do navegador.'
+  storageError=isDraft?'Não foi possível salvar. Mantenha a aba aberta e verifique o espaço e as permissões do navegador.':'A ficha não foi alterada. Confira o espaço livre e as permissões do navegador.'
   updateNotice()
   return false
  }
@@ -85,6 +91,7 @@ function saveDraft(mode){
  return persist(mode)
 }
 function confirmSheet(mode,p){
+ if(!p||!working(mode))return
  p=structuredClone(p)
  p.example=null
  Roles.finish(working(mode),p)
@@ -123,12 +130,20 @@ window.addEventListener('storage',event=>{
  if(event.key!==key||!event.newValue||locked)return
  try{
   const data=JSON.parse(localStorage.getItem(key))
-  if((data.rosterStamp||0)!==rosterStamp){
-   installRoster(data)
-   if(['mestre','personagens','ficha'].includes(route)){dialog.close();render()}
-  }
+  const moved=(data.rosterStamp||0)!==rosterStamp
+  const changed=moved||JSON.stringify(data.team)!==savedTeam
   loadDrafts(data,editingMode())
-  if(route==='personagens'||!Cloud.uid()&&['mestre','ficha'].includes(route)&&!dialog.open){team=data.team.map(RED.restore);render()}
+  if(moved){
+   installRoster(data)
+   if(['mestre','personagens','ficha'].includes(route))dialog.close()
+  }else if(changed){
+   const editing=dialog.open&&!!dialog.querySelector('#health,#check,#editStats,#level,#roleEdit,#strike,#applyBattle,.locker,.library,#roleUse')
+   installRoster(data)
+   if(dialog.open&&$('#netError')&&route==='ficha')$('#netError').textContent='Outra aba alterou as fichas. Reabra o painel para conferir os valores.'
+   if(editing)modal('Ficha atualizada','<p role="alert">Outra aba alterou as fichas. Confira os dados antes de repetir a ação.</p>'+btn('Voltar','close'))
+  }
+  // A ordem pode ter mudado sem gasto de munição ou dano à ficha.
+  if(route==='personagens'||(changed||!Cloud.uid()&&!dialog.open)&&['mestre','ficha'].includes(route))render()
  }catch{ /* Não substituir o estado em memória por dados ilegíveis. */ }
 })
 
