@@ -1,0 +1,85 @@
+/* Mesa de Arton */
+.gm{padding-bottom:48px}
+.gm .gm-list{max-width:530px;width:92%;margin:-18px auto 0;position:relative;text-align:center;display:grid;gap:14px;padding:30px}
+.gm .gm-open{display:grid;grid-template-columns:auto 1fr auto;text-align:left;padding:15px 6px;border-top:1px solid var(--ar-border);font-size:19px}
+.gm-live>.ar-sky .ar-limit{min-height:145px;padding:20px 0;font-size:16px}
+.gm-live>.ar-sky h1{font-size:clamp(28px,4vw,43px)}
+.gm-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:18px 0}
+.gm-tools details{margin-left:auto;position:relative}
+.gm-tools details[open]{width:100%;text-align:center}
+.gm-tools details .gm-list{margin:4px auto;padding:15px}
+.gm-grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:22px;align-items:start}
+.gm .gm-order{position:sticky;top:14px;padding:18px 14px;max-height:92vh;overflow:auto}
+.gm-order p{font-size:15px;color:var(--ar-muted);margin:8px 0 16px}
+.gm-order ol{list-style:none;margin:0;padding:0}
+.gm-order li{border-top:1px solid var(--ar-border);display:flex;align-items:center}
+.gm-order li:has([aria-pressed=true]){background:var(--ar-bg);box-shadow:inset 3px 0 var(--ar-accent)}
+.gm-order button{font-size:20px}
+.gm-order button:disabled{opacity:.45}
+.gm-order .gm-pick{flex:1;justify-content:start;text-align:left;padding:12px 8px;gap:12px;color:var(--ar-ink);font-size:17px}
+.gm-pick b{display:grid;place-items:center;background:#492031;border:1px solid #ce9c58;color:#ffdfa3;height:34px;min-width:34px;border-radius:50%}
+.gm-pick small,.gm-stat b{display:block;margin-top:4px}
+.gm-view{min-width:0;scroll-margin-top:14px}
+.gm .gm-read,.gm .gm-read.ameaca-sheet-wrap{display:block;width:100%;min-width:0;height:auto;padding:24px;background:var(--ar-paper);color:var(--ar-ink);margin:0}
+.gm-read h2{font-size:34px;margin:5px 0}
+.gm-read p{white-space:pre-wrap;margin:8px 0 18px}
+.gm-grid .gm-stat,.gm-fields,.gm-info{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.gm-stat>div{background:var(--ar-bg);text-align:center;border-block:1px solid var(--ar-border);padding:14px 0}
+.gm-stat b{font-size:21px}
+.gm-info{grid-template-columns:repeat(3,1fr);margin:22px 0}
+.gm-read details{border-top:1px solid var(--ar-border)}
+.gm-read summary{display:flex;justify-content:space-between;padding:10px 0;font:600 18px Georgia}
+.gm-read summary:after{content:'+'}
+.gm-read details[open] summary:after{content:'−'}
+.gm-read textarea{font:inherit;width:100%;background:var(--ar-bg);color:inherit;padding:10px}
+.gm-read label,.gm-book label{display:grid;gap:4px;font-weight:600;min-width:0}
+.gm-read input,.gm-book :is(input:not([type=checkbox]),select){min-width:0;width:100%;background:var(--ar-bg);color:var(--ar-ink);border:1px solid var(--ar-border);border-radius:4px;font:inherit;padding:8px;min-height:44px}
+.gm-read input[name=nome]{font:24px Georgia}
+.gm-overlay.overlay{display:grid;place-items:center;padding:8px;background:#180e1acc}
+.gm-overlay .gm-book{display:flex;flex-direction:column;width:min(850px,95vw);height:94dvh;min-height:0;padding:20px;border-radius:9px;background:var(--ar-paper)}
+.gm-results{overflow:auto;flex:1;overscroll-behavior:contain}
+.gm-results>div{display:grid;grid-template-columns:1fr 76px;align-items:center;gap:8px;border-top:1px solid var(--ar-border);padding:10px 4px}
+.gm-results label{grid-template-columns:28px 1fr;align-items:center;font-weight:400;cursor:pointer}
+.gm-results input[type=checkbox]{width:21px;height:21px;accent-color:#8d2033}
+.gm-book .ar-row{margin:0;justify-content:space-between}
+#gm-npc .ar{min-height:0}
+#gm-npc .ar-limit{width:100%}
+#gm-npc .ar-bar .ar-limit{min-height:48px;padding:0 14px}
+#gm-npc .ar-brand{display:none}
+#gm-npc .ar-sky .ar-limit{min-height:120px;padding:18px}
+#gm-npc .ar-columns{grid-template-columns:1fr}
+#gm-npc .ar-tabs{position:static;grid-template-columns:repeat(3,1fr)}
+#gm-npc .ar-sky h1{font-size:30px}
+@media(max-width:920px){
+ .gm-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+ .gm .gm-order{position:static;max-height:350px}
+ .gm-tools{gap:6px}
+ .gm-tools button:is(.ar-outline,.ar-primary){padding-inline:10px}
+ .gm .gm-read,.gm .gm-read.ameaca-sheet-wrap{padding:14px}
+ .gm-grid .gm-stat,.gm-fields,.gm-info{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .gm-overlay .gm-book{padding:12px}
+ .gm-book .gm-fields{margin:4px 0}
+ .gm-book .ar-row{gap:2px;font-size:14px}
+ body[data-screen=mestre] .mf-mestre-npc-fields{display:grid;grid-template-columns:1fr;gap:10px}
+}
+@media(hover:hover){.gm-open:hover,.gm-order li:hover,.gm-read summary:hover,.gm-results>div:hover{background:var(--ar-bg)}}
+@media(prefers-reduced-motion:no-preference){.gm-open,.gm-order li,.gm-read summary{transition:background-color .14s ease-out}}
+body[data-screen=mestre] .overlay .mf-mestre-npc-modal{width:min(460px,95vw);height:auto;min-height:0}
+body[data-screen=mestre] .mf-mestre-npc-modal .overlay-subtitle{color:#fff2dd}
+body[data-screen=mestre] .mf-mestre-npc-modal .mf-mestre-npc-body{height:auto;min-height:0;padding:18px}
+body[data-screen=mestre] .mf-mestre-npc-modal .mf-mestre-npc-fields{display:grid;grid-template-columns:1fr;gap:12px;background:none;box-shadow:none}
+body[data-screen=mestre] .mf-mestre-npc-modal .t20-divider{display:none}
+.gm-live>.ar-sky .ar-limit>div{max-width:60%}
+@media(max-width:620px){.gm-live>.ar-sky .ar-limit>div{max-width:100%}.gm-live>.ar-sky{background-image:linear-gradient(90deg,#29131f88,#29131f40),url("images/arton.svg")}}
+body[data-screen=mestre] .overlay .mf-mestre-npc-modal{aspect-ratio:auto}
+body[data-screen] .regras-modal-card{background:#fffaf0;color:#34202a;box-shadow:0 14px 38px #13091455;border:1px solid #c7ad84;padding:16px}
+.regras-modal-card .regras-modal-title{display:block;background:none;aspect-ratio:auto;color:#842237;text-shadow:none;text-transform:none;padding:0;font:26px Georgia}
+.regras-modal-card .regras-modal-subtitle,.regras-modal-card .regras-modal-divider{display:none}
+.regras-modal-card .regras-modal-header{align-items:center}
+.regras-modal-card .regras-content{margin-top:12px}
+.regras-modal-card .regras-row:nth-child(n),.regras-modal-card .regras-table tbody tr:nth-child(n){background:#fffaf0;border-color:#d8c7ac}
+.regras-modal-card .regras-row:nth-child(even),.regras-modal-card .regras-table tbody tr:nth-child(even){background:#f4ebda}
+.regras-modal-card .regras-row-nome,.regras-modal-card .regras-grupo-titulo{font:600 18px Georgia;color:#752336;text-shadow:none;background:none}
+.regras-modal-card .regras-row-descricao,.regras-modal-card .regras-table td{color:#302128;font:16px/1.45 "Alegreya Sans","Segoe UI",sans-serif}
+.regras-modal-card .regras-table th{background:#442036;color:#fff5d8}
+.regras-modal-card .regras-lista{border:1px solid #d8c7ac;box-shadow:none}

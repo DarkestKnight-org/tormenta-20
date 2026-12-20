@@ -11,8 +11,7 @@
     state: {
       user: null,
       currentMesaId: null,
-      syncTimerFicha: null,
-      syncTimerAmeaca: null,
+
       channel: null,
       isSaving: false,
       lastSyncedAt: null,
@@ -21,6 +20,73 @@
     }
   };
 
+  // Uma fila por registro. Edições distintas não cancelam umas às outras.
+  const filas=new Map();
+  // Só há retentativa nesta aba e com o mesmo perfil. Nunca reenvia ao trocar de conta.
+  function avisar(){
+    if(!window.document)return;
+    const aviso=document.getElementById('t20-pendencias');
+    if(!aviso)return;
+    const n=[...filas.values()].filter(x=>x.falhou).length;
+    aviso.hidden=!n;
+    aviso.querySelector('span').textContent=n?
+      (n===1?'1 alteração não salva.':n+' registros não salvos.')+' Mantenha esta aba aberta.':'';
+  }
+  function repetirPendentes(){
+    for(const item of filas.values()){
+      if(item.falhou&&!item.timer&&item.usuario===SUPA.state.user?.id){
+        item.falhou=false;
+        item.repetir().catch(()=>{});
+      }
+    }
+    avisar();
+  }
+  window.addEventListener?.('beforeunload',event=>{
+    if(filas.size){event.preventDefault();event.returnValue=true}
+  });
+  function fila(id,mesaId,gravar,espera){
+    const usuario=SUPA.state.user?.id;
+    if(!usuario)return;
+    const item=filas.get(id)||{fim:Promise.resolve(),usuario};
+    clearTimeout(item.timer);
+    item.mesaId=mesaId;
+    filas.set(id,item);
+    const executar=()=>{
+      item.timer=null;
+      const fim=item.fim.catch(()=>{}).then(()=>{
+        if(filas.get(id)===item&&usuario===SUPA.state.user?.id)return gravar();
+      });
+      item.fim=fim;
+      return fim.catch(erro=>{
+        if(filas.get(id)===item&&item.fim===fim&&!item.timer&&usuario===SUPA.state.user?.id){
+          item.falhou=true;
+          avisar();
+        }
+        throw erro;
+      }).finally(()=>{
+        if(filas.get(id)===item&&item.fim===fim&&!item.timer&&!item.falhou){
+          filas.delete(id);
+          avisar();
+        }
+      });
+    };
+    item.repetir=executar;
+    item.falhou=false;
+    if(espera===undefined)return executar();
+    item.timer=setTimeout(()=>executar().catch(()=>{}),espera);
+  }
+  async function cancelar(id){
+    const item=filas.get(id);
+    if(!item)return;
+    clearTimeout(item.timer);
+    filas.delete(id);
+    avisar();
+    await item.fim.catch(()=>{});
+  }
+  async function cancelarMesa(mesaId,soAmeacas=false){
+    await Promise.all([...filas].filter(([id,x])=>x.mesaId===mesaId&&(!soAmeacas||id.startsWith("a:"))).map(([id])=>cancelar(id)));
+  }
+  function gravandoAmeaca(id){return filas.has('a:'+id)}
   function ensureClient() {
     if (!window.supabase) throw new Error('Biblioteca do Supabase não carregada.');
     if (!SUPA.client) {
@@ -35,6 +101,10 @@
     SUPA.state.user = data?.user || null;
 
     client.auth.onAuthStateChange((_event, session) => {
+      if(SUPA.state.user?.id!==session?.user?.id){
+        for(const id of filas.keys())cancelar(id);
+        encerrarMesa();
+      }
       SUPA.state.user = session?.user || null;
       if (typeof SUPA.state.onAuthChange === 'function') {
         SUPA.state.onAuthChange(SUPA.state.user);
@@ -174,6 +244,7 @@
     }
 
     async function excluirMesa(mesaId) {
+        await cancelarMesa(mesaId);
         const client = ensureClient();
         const { error } = await client.rpc("excluir_mesa", { _mesa_id: mesaId });
         if (error) throw error;
@@ -213,6 +284,7 @@
   }
 
   async function excluirFichaPorLocalId(fichaLocalId) {
+        await cancelar('f:'+fichaLocalId);
     const client = ensureClient();
     if (!SUPA.state.user) throw new Error('Usuário não autenticado.');
 
@@ -311,14 +383,7 @@
         return data;
     }
     function agendarSyncAmeacaMestre({ mesaId, ameaca, wait = 700 }) {
-        clearTimeout(SUPA.state.syncTimerAmeaca);
-        SUPA.state.syncTimerAmeaca = setTimeout(async () => {
-            try {
-                await syncAmeacaMestreAgora({ mesaId, ameaca });
-            } catch (err) {
-                console.error("Erro ao sincronizar ameaça:", err);
-            }
-        }, wait);
+        fila('a:'+ameaca.instanciaId,mesaId,()=>syncAmeacaMestreAgora({mesaId,ameaca}),wait);
     }
 
     async function syncAmeacaMestreAgora({ mesaId, ameaca }) {
@@ -358,6 +423,7 @@
     }
 
     async function removerAmeacaMestre({ mesaId, instanciaId }) {
+        await cancelar('a:'+instanciaId);
         const client = ensureClient();
         if (!SUPA.state.user) throw new Error("Usuário não autenticado.");
 
@@ -373,6 +439,7 @@
     }
 
     async function removerTodasAmeacasMestreDaMesa(mesaId) {
+        await cancelarMesa(mesaId,true);
         const client = ensureClient();
         if (!SUPA.state.user) throw new Error("Usuário não autenticado.");
 
@@ -417,19 +484,10 @@
   }
 
   function agendarSyncFichaAtiva({ mesaId, ficha, wait = 900 }) {
-    clearTimeout(SUPA.state.syncTimerFicha);
-    SUPA.state.syncTimerFicha = setTimeout(async () => {
-      try {
-        await syncFichaAtivaAgora({ mesaId, ficha });
-      } catch (err) {
-        console.error('Erro ao sincronizar ficha ativa:', err);
-      }
-    }, wait);
+    fila('f:'+ficha.id,mesaId,()=>syncFichaAtivaAgora({mesaId,ficha}),wait);
   }
-
   async function flushSyncFichaAtiva({ mesaId, ficha }) {
-    clearTimeout(SUPA.state.syncTimerFicha);
-    return syncFichaAtivaAgora({ mesaId, ficha });
+    return fila('f:'+ficha.id,mesaId,()=>syncFichaAtivaAgora({mesaId,ficha}));
   }
 
   async function uploadImagemPersonagem({ fichaId, tipo, blob, contentType }) {
@@ -478,14 +536,20 @@
     return true;
   }
 
-  async function assinarMesaAtiva(mesaId, onChange) {
-    const client = ensureClient();
-
-    if (SUPA.state.channel) {
-      await client.removeChannel(SUPA.state.channel);
-      SUPA.state.channel = null;
-    }
-
+  let assinatura=0;
+  async function encerrarMesa(){
+    ++assinatura;
+    const anterior=SUPA.state.channel;
+    SUPA.state.channel=null;
+    SUPA.state.onRemoteCharacterChange=null;
+    if(anterior)await ensureClient().removeChannel(anterior);
+  }
+  async function assinarMesaAtiva(mesaId,onChange){
+    const client=ensureClient();
+    const encerramento=encerrarMesa();
+    const chave=assinatura;
+    await encerramento;
+    if(chave!==assinatura)return;
     SUPA.state.onRemoteCharacterChange = onChange || null;
     SUPA.state.currentMesaId = mesaId;
 
@@ -499,13 +563,11 @@
           table: 'characters',
           filter: `mesa_id=eq.${mesaId}`
         },
-        (payload) => {
-          if (typeof SUPA.state.onRemoteCharacterChange === 'function') {
-            SUPA.state.onRemoteCharacterChange(payload);
-          }
-        }
+        () => {if(chave===assinatura)onChange?.()}
       )
-      .subscribe();
+      .subscribe(status=>{
+        if(chave===assinatura&&status==='SUBSCRIBED')onChange?.();
+      });
 
     SUPA.state.channel = channel;
     return channel;
@@ -530,7 +592,7 @@
     syncFichaAtivaAgora,
     agendarSyncFichaAtiva,
     flushSyncFichaAtiva,
-    assinarMesaAtiva,
+    repetirPendentes,assinarMesaAtiva,encerrarMesa,gravandoAmeaca,
     listarMinhasMesas,
     buscarMesaPorNome,
     excluirMesa,

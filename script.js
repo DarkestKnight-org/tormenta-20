@@ -155,33 +155,12 @@ const GOLPE_PESSOAL_EFEITOS = [
     }
 ];
 
-let AMEACAS_DB = {
-    ameacas: [],
-    poderes: [],
-    magias: [],
-    equipamento: [],
-    tesouro: []
-};
-let AMEACAS_DB_CARREGADO = false;
+let AMEACAS_DB = {ameacas: [], porId: new Map()};
 
 let REGRAS_DB = {};
-let REGRAS_DB_CARREGADO = false;
 
-async function carregarRegrasDB() {
-    if (REGRAS_DB_CARREGADO) return;
-
-    try {
-        const res = await fetch("regras.json");
-        if (!res.ok) throw new Error("regras.json não encontrado");
-
-        const data = await res.json();
-        REGRAS_DB = data && typeof data === "object" ? data : {};
-    } catch (err) {
-        console.warn("Erro carregando regras.json:", err);
-        REGRAS_DB = {};
-    }
-
-    REGRAS_DB_CARREGADO = true;
+function instalarRegrasDB(data) {
+    REGRAS_DB = data && typeof data === "object" ? data : {};
 }
 function garantirEstadoAmeacasMestre() {
     if (!state.mestre) state.mestre = {};
@@ -226,105 +205,12 @@ const GOLPE_PESSOAL_ELEMENTOS = ["ácido", "eletricidade", "fogo", "frio"];
 const GOLPE_PESSOAL_ATRIBUTOS_MENTAIS = ["inteligencia", "sabedoria", "carisma"];
 
 let RACAS_DB = [];
-let RACAS_DB_CARREGADO = false;
 
-const RACAS_FALLBACK = [
-    {
-        id: "humano",
-        nome: "Humano",
-        tipoAtributo: "distribuivel3",
-        tamanho: "Médio",
-        deslocamento: "9m",
-        atributosFixos: {
-            forca: 0,
-            destreza: 0,
-            constituicao: 0,
-            inteligencia: 0,
-            sabedoria: 0,
-            carisma: 0
-        },
-        habilidades: [
-            {
-                nome: "Versátil",
-                custoPm: 0,
-                descricao: "Você recebe um poder geral à sua escolha."
-            }
-        ],
-        periciasOutros: [],
-        proficiencias: []
-    },
-    {
-        id: "elfo",
-        nome: "Elfo",
-        tipoAtributo: "fixo",
-        tamanho: "Médio",
-        deslocamento: "9m",
-        atributosFixos: {
-            forca: 0,
-            destreza: 2,
-            constituicao: -1,
-            inteligencia: 0,
-            sabedoria: 0,
-            carisma: 0
-        },
-        habilidades: [
-            {
-                nome: "Sentidos Élficos",
-                custoPm: 0,
-                descricao: "Você recebe os benefícios raciais correspondentes."
-            }
-        ],
-        periciasOutros: [],
-        proficiencias: []
-    },
-    {
-        id: "anao",
-        nome: "Anão",
-        tipoAtributo: "fixo",
-        tamanho: "Médio",
-        deslocamento: "6m",
-        atributosFixos: {
-            forca: 0,
-            destreza: 0,
-            constituicao: 2,
-            inteligencia: 0,
-            sabedoria: 1,
-            carisma: -1
-        },
-        habilidades: [
-            {
-                nome: "Tradição de Heredrimm",
-                custoPm: 0,
-                descricao: "Você recebe os benefícios raciais correspondentes."
-            }
-        ],
-        periciasOutros: [],
-        proficiencias: []
-    }
-];
 
 let CLASSES_DB = [];
 let CLASSES_CAMINHOS_DB = [];
-let CLASSES_DB_CARREGADO = false;
 let DIVINDADES_DB = [];
-let DIVINDADES_DB_CARREGADO = false;
 
-const CLASSES_FALLBACK = [
-    {
-        id: "guerreiro",
-        nome: "Guerreiro",
-        pvNivel1: 20,
-        pvPorNivel: 5,
-        pmPorNivel: 3,
-        periciasBase: 2,
-        usaMagia: 0,
-        tipoMagia: "",
-        descricao: "Especialista em combate e resistência.",
-        habilidades: [],
-        efeitos: [],
-        escolhas: []
-    }
-];
 
 let PODERES_MAGIAS_DB = {
     registros: [],
@@ -332,7 +218,6 @@ let PODERES_MAGIAS_DB = {
     escolhas: [],
     incrementos: []
 };
-let PODERES_MAGIAS_DB_CARREGADO = false;
 
 let ITENS_EQUIPAMENTOS_DB = {
     registros: [],
@@ -344,125 +229,187 @@ let ITENS_EQUIPAMENTOS_DB = {
     encantamentos: [],
     encantamentosRegras: []
 };
-let ITENS_EQUIPAMENTOS_DB_CARREGADO = false;
 
-async function carregarAmeacasDB() {
-    if (AMEACAS_DB_CARREGADO) return;
 
-    try {
-        const res = await fetch("ameacas.json");
-        if (!res.ok) throw new Error("ameacas.json não encontrado");
-
-        const data = await res.json();
-
-        AMEACAS_DB = {
-            ameacas: Array.isArray(data.ameacas) ? data.ameacas : [],
-            poderes: Array.isArray(data.ameacas_poderes) ? data.ameacas_poderes : [],
-            magias: Array.isArray(data.ameacas_magias) ? data.ameacas_magias : [],
-            equipamento: Array.isArray(data.ameacas_equipamento) ? data.ameacas_equipamento : [],
-            tesouro: Array.isArray(data.ameacas_tesouro) ? data.ameacas_tesouro : []
-        };
-    } catch (err) {
-        console.warn("Erro carregando ameacas.json:", err);
-        AMEACAS_DB = {
-            ameacas: [],
-            poderes: [],
-            magias: [],
-            equipamento: [],
-            tesouro: []
-        };
+function instalarAmeacasDB(data) {
+    const porId = new Map();
+    for (const base of data.ameacas) {
+        const id = String(base.id || '').trim();
+        if (!id || porId.has(id)) throw Error('Identificador de ameaça inválido');
+        porId.set(id, {...base, poderes:[], magias:[], equipamento:[], tesouro:[]});
     }
-
-    AMEACAS_DB_CARREGADO = true;
+    const ordenar = (a,b)=>(Number(a.ordem)||0)-(Number(b.ordem)||0);
+    const nomes = lista=>lista.map(e=>String(e.nome || '').trim()).filter(Boolean).join(', ');
+    for (const campo of ['poderes','magias','equipamento','tesouro']) {
+        for (const registro of data['ameacas_'+campo]) {
+            // Tesouros sem dono no arquivo original continuam fora das fichas.
+            porId.get(String(registro.ameaca_id || '').trim())?.[campo].push(registro);
+        }
+    }
+    for (const ficha of porId.values()) {
+        ficha.poderes.sort(ordenar);
+        ficha.magias.sort(ordenar);
+        ficha.equipamento = nomes(ficha.equipamento.sort(ordenar));
+        ficha.tesouro = nomes(ficha.tesouro.sort(ordenar));
+    }
+    AMEACAS_DB = {ameacas:data.ameacas, porId};
 }
+function getAmeacaCompletaPorId(ameacaId) {
+    const ficha = AMEACAS_DB.porId?.get(String(ameacaId || '').trim());
+    if (!ficha) return null;
+    return {...ficha, poderes:ficha.poderes.slice(), magias:ficha.magias.slice()};
+}
+function instalarClassesDB(data) {
+    const caminhosRaw = data.classes_caminhos || data.Classes_Caminhos || [];
+    CLASSES_CAMINHOS_DB = caminhosRaw.map(r => ({
+        id: String(r.id || r.Classes_Caminhos || "").trim(),
+        classe_id: String(r.classe_id || r.Column2 || "").trim(),
+        nome: String(r.nome || r.Column3 || "").trim(),
+        descricao: String(r.descricao || r.Column4 || "").trim(),
+        progressaoMagia: String(r.progressaoMagia || r.Column5 || "todos").trim().toLowerCase()
+    })).filter(r => r.id && r.classe_id && r.nome);
 
-async function carregarClassesDB() {
-    if (CLASSES_DB_CARREGADO) return;
+    const classes = data.classes || [];
+    const habilidades = data.classes_habilidades || [];
+    const efeitos = data.classes_efeitos || [];
+    const escolhas = data.classes_escolhas || [];
 
-    try {
-        const res = await fetch("classes.json");
-        if (!res.ok) throw new Error("classes.json não encontrado");
+    // aceita tanto minúsculo quanto nome vindo da aba
+    const classesPoderes =
+        data.classes_poderes ||
+        data.Classes_Poderes ||
+        [];
 
-        const data = await res.json();
-        const caminhosRaw = data.classes_caminhos || data.Classes_Caminhos || [];
-        CLASSES_CAMINHOS_DB = caminhosRaw.map(r => ({
-            id: String(r.id || r.Classes_Caminhos || "").trim(),
-            classe_id: String(r.classe_id || r.Column2 || "").trim(),
-            nome: String(r.nome || r.Column3 || "").trim(),
-            descricao: String(r.descricao || r.Column4 || "").trim(),
-            progressaoMagia: String(r.progressaoMagia || r.Column5 || "todos").trim().toLowerCase()
-        })).filter(r => r.id && r.classe_id && r.nome);
+    const classesPoderesEfeitos =
+        data.classes_poderes_efeitos ||
+        data.Classes_Poderes_Efeitos ||
+        [];
 
-        const classes = data.classes || [];
-        const habilidades = data.classes_habilidades || [];
-        const efeitos = data.classes_efeitos || [];
-        const escolhas = data.classes_escolhas || [];
+    const classesPoderesEscolhas =
+        data.classes_poderes_escolhas ||
+        data.Classes_Poderes_Escolhas ||
+        [];
 
-        // aceita tanto minúsculo quanto nome vindo da aba
-        const classesPoderes =
-            data.classes_poderes ||
-            data.Classes_Poderes ||
-            [];
+    const classesPoderesIncrementos =
+        data.classes_poderes_incrementos ||
+        data.Classes_Poderes_Incrementos ||
+        [];
 
-        const classesPoderesEfeitos =
-            data.classes_poderes_efeitos ||
-            data.Classes_Poderes_Efeitos ||
-            [];
+    const poderesNormalizados = classesPoderes
+        .filter(p => p && p.id != null && p.nome)
+        .map(p => ({
+            id: String(p.id),
+            classe_id: p.classe_id || "",
+            tipoRegistro: p.tipoRegistro || "poder",
+            nome: p.nome || "",
+            filtros: p.filtros || "",
+            descricao: p.descricao || "",
+            preRequisitos: p.preRequisitos || "",
+            custoPm: Number(p.custoPm) || 0,
+            custoVida: Number(p.custoVida) || 0,
+            custoPmPermanente: Number(p.custoPmPermanente) || 0,
+            custoVidaPermanente: Number(p.custoVidaPermanente) || 0,
+            resumoUso: p.resumoUso || "",
+            substituivelPorFiltros: p.substituivelPorFiltros || ""
+        }));
 
-        const classesPoderesEscolhas =
-            data.classes_poderes_escolhas ||
-            data.Classes_Poderes_Escolhas ||
-            [];
+    const poderesEfeitosNormalizados = classesPoderesEfeitos
+        .filter(e => e && e.registro_id != null)
+        .map(e => ({
+            id: String(e.id || uid()),
+            registro_id: String(e.registro_id),
+            ordem: Number(e.ordem) || 0,
+            tipo: e.tipo || "",
+            alvo: e.alvo || "",
+            valor: e.valor === "" || e.valor == null ? null : Number(e.valor),
+            valorTexto: e.valorTexto || "",
+            nomeAdicionado: e.nomeAdicionado || "",
+            descricao: e.descricao || "",
+            filtro: e.filtro || "",
+            bonusAtaque: e.bonusAtaque === "" || e.bonusAtaque == null ? 0 : Number(e.bonusAtaque),
+            dano: e.dano || "",
+            critico: e.critico || "",
+            tipoAtaque: e.tipoAtaque || "",
+            alcance: e.alcance || ""
+        }));
 
-        const classesPoderesIncrementos =
-            data.classes_poderes_incrementos ||
-            data.Classes_Poderes_Incrementos ||
-            [];
+    const poderesEscolhasNormalizados = classesPoderesEscolhas
+        .filter(e => e && e.registro_id != null)
+        .map(e => ({
+            id: String(e.id || uid()),
+            registro_id: String(e.registro_id),
+            ordem: Number(e.ordem) || 0,
+            tipo: e.tipo || "",
+            titulo: e.titulo || "",
+            descricao: e.descricao || "",
+            quantidade: Number(e.quantidade) || 0,
+            filtro: e.filtro || "",
+            opcoesTexto: e.opcoesTexto || "",
+            regrasGrupo: e.regrasGrupo || "",
+            dependeDe: e.dependeDe || ""
+        }));
 
-        const poderesNormalizados = classesPoderes
-            .filter(p => p && p.id != null && p.nome)
-            .map(p => ({
-                id: String(p.id),
-                classe_id: p.classe_id || "",
-                tipoRegistro: p.tipoRegistro || "poder",
-                nome: p.nome || "",
-                filtros: p.filtros || "",
-                descricao: p.descricao || "",
-                preRequisitos: p.preRequisitos || "",
-                custoPm: Number(p.custoPm) || 0,
-                custoVida: Number(p.custoVida) || 0,
-                custoPmPermanente: Number(p.custoPmPermanente) || 0,
-                custoVidaPermanente: Number(p.custoVidaPermanente) || 0,
-                resumoUso: p.resumoUso || "",
-                substituivelPorFiltros: p.substituivelPorFiltros || ""
+    const poderesIncrementosNormalizados = classesPoderesIncrementos
+        .filter(e => e && e.registro_id != null)
+        .map(e => ({
+            id: String(e.id || uid()),
+            registro_id: String(e.registro_id),
+            ordem: Number(e.ordem) || 0,
+            custoPm: Number(e.custoPm) || 0,
+            custoVida: Number(e.custoVida) || 0,
+            custoPmPermanente: Number(e.custoPmPermanente) || 0,
+            custoVidaPermanente: Number(e.custoVidaPermanente) || 0,
+            descricao: e.descricao || "",
+            efeitoResumo: e.efeitoResumo || ""
+        }));
+
+    CLASSES_DB = classes.map(c => {
+        const habilidadesDaClasse = habilidades
+            .filter(h => h.classe_id === c.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
+            .map(h => ({
+                id: h.id,
+                nome: h.nome || "",
+                descricao: h.descricao || "",
+                custoPm: Number(h.custoPm) || 0,
+                ativavel: Number(h.ativavel) === 1,
+                permiteIntensificar: Number(h.permiteIntensificar) === 1,
+                origemTipo: h.origemTipo || "Classe",
+                origemNome: h.origemNome || c.nome,
+                nivelMinimo: Number(h.nivelMinimo) || 1
             }));
 
-        const poderesEfeitosNormalizados = classesPoderesEfeitos
-            .filter(e => e && e.registro_id != null)
+        const efeitosDaClasse = efeitos
+            .filter(e => e.classe_id === c.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
             .map(e => ({
-                id: String(e.id || uid()),
-                registro_id: String(e.registro_id),
-                ordem: Number(e.ordem) || 0,
+                id: e.id,
+                habilidade_id: e.habilidade_id || "",
                 tipo: e.tipo || "",
                 alvo: e.alvo || "",
                 valor: e.valor === "" || e.valor == null ? null : Number(e.valor),
                 valorTexto: e.valorTexto || "",
                 nomeAdicionado: e.nomeAdicionado || "",
                 descricao: e.descricao || "",
-                filtro: e.filtro || "",
+                custoPm: e.custoPm === "" || e.custoPm == null ? 0 : Number(e.custoPm),
+                ativavel: Number(e.ativavel) === 1,
+                permiteIntensificar: Number(e.permiteIntensificar) === 1,
                 bonusAtaque: e.bonusAtaque === "" || e.bonusAtaque == null ? 0 : Number(e.bonusAtaque),
                 dano: e.dano || "",
                 critico: e.critico || "",
                 tipoAtaque: e.tipoAtaque || "",
-                alcance: e.alcance || ""
+                alcance: e.alcance || "",
+                filtro: e.filtro || "",
+                somentePrimeiraClasse: Number(e.somentePrimeiraClasse) === 1,
+                nivelMinimo: Number(e.nivelMinimo) || 1
             }));
 
-        const poderesEscolhasNormalizados = classesPoderesEscolhas
-            .filter(e => e && e.registro_id != null)
+        const escolhasDaClasse = escolhas
+            .filter(e => e.classe_id === c.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
             .map(e => ({
-                id: String(e.id || uid()),
-                registro_id: String(e.registro_id),
-                ordem: Number(e.ordem) || 0,
+                id: e.id,
+                habilidade_id: e.habilidade_id || "",
                 tipo: e.tipo || "",
                 titulo: e.titulo || "",
                 descricao: e.descricao || "",
@@ -470,275 +417,244 @@ async function carregarClassesDB() {
                 filtro: e.filtro || "",
                 opcoesTexto: e.opcoesTexto || "",
                 regrasGrupo: e.regrasGrupo || "",
-                dependeDe: e.dependeDe || ""
+                dependeDe: e.dependeDe || "",
+                somentePrimeiraClasse: Number(e.somentePrimeiraClasse) === 1,
+                nivelMinimo: Number(e.nivelMinimo) || 1
             }));
 
-        const poderesIncrementosNormalizados = classesPoderesIncrementos
-            .filter(e => e && e.registro_id != null)
-            .map(e => ({
-                id: String(e.id || uid()),
-                registro_id: String(e.registro_id),
-                ordem: Number(e.ordem) || 0,
-                custoPm: Number(e.custoPm) || 0,
-                custoVida: Number(e.custoVida) || 0,
-                custoPmPermanente: Number(e.custoPmPermanente) || 0,
-                custoVidaPermanente: Number(e.custoVidaPermanente) || 0,
-                descricao: e.descricao || "",
-                efeitoResumo: e.efeitoResumo || ""
+        const poderesDaClasse = poderesNormalizados
+            .filter(p => p.classe_id === c.id)
+            .map(p => ({
+                ...p,
+                efeitos: poderesEfeitosNormalizados
+                    .filter(e => e.registro_id === String(p.id))
+                    .sort((a, b) => a.ordem - b.ordem),
+                escolhas: poderesEscolhasNormalizados
+                    .filter(e => e.registro_id === String(p.id))
+                    .sort((a, b) => a.ordem - b.ordem),
+                incrementos: poderesIncrementosNormalizados
+                    .filter(e => e.registro_id === String(p.id))
+                    .sort((a, b) => a.ordem - b.ordem)
             }));
 
-        CLASSES_DB = classes.map(c => {
-            const habilidadesDaClasse = habilidades
-                .filter(h => h.classe_id === c.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-                .map(h => ({
-                    id: h.id,
-                    nome: h.nome || "",
-                    descricao: h.descricao || "",
-                    custoPm: Number(h.custoPm) || 0,
-                    ativavel: Number(h.ativavel) === 1,
-                    permiteIntensificar: Number(h.permiteIntensificar) === 1,
-                    origemTipo: h.origemTipo || "Classe",
-                    origemNome: h.origemNome || c.nome,
-                    nivelMinimo: Number(h.nivelMinimo) || 1
-                }));
-
-            const efeitosDaClasse = efeitos
-                .filter(e => e.classe_id === c.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-                .map(e => ({
-                    id: e.id,
-                    habilidade_id: e.habilidade_id || "",
-                    tipo: e.tipo || "",
-                    alvo: e.alvo || "",
-                    valor: e.valor === "" || e.valor == null ? null : Number(e.valor),
-                    valorTexto: e.valorTexto || "",
-                    nomeAdicionado: e.nomeAdicionado || "",
-                    descricao: e.descricao || "",
-                    custoPm: e.custoPm === "" || e.custoPm == null ? 0 : Number(e.custoPm),
-                    ativavel: Number(e.ativavel) === 1,
-                    permiteIntensificar: Number(e.permiteIntensificar) === 1,
-                    bonusAtaque: e.bonusAtaque === "" || e.bonusAtaque == null ? 0 : Number(e.bonusAtaque),
-                    dano: e.dano || "",
-                    critico: e.critico || "",
-                    tipoAtaque: e.tipoAtaque || "",
-                    alcance: e.alcance || "",
-                    filtro: e.filtro || "",
-                    somentePrimeiraClasse: Number(e.somentePrimeiraClasse) === 1,
-                    nivelMinimo: Number(e.nivelMinimo) || 1
-                }));
-
-            const escolhasDaClasse = escolhas
-                .filter(e => e.classe_id === c.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-                .map(e => ({
-                    id: e.id,
-                    habilidade_id: e.habilidade_id || "",
-                    tipo: e.tipo || "",
-                    titulo: e.titulo || "",
-                    descricao: e.descricao || "",
-                    quantidade: Number(e.quantidade) || 0,
-                    filtro: e.filtro || "",
-                    opcoesTexto: e.opcoesTexto || "",
-                    regrasGrupo: e.regrasGrupo || "",
-                    dependeDe: e.dependeDe || "",
-                    somentePrimeiraClasse: Number(e.somentePrimeiraClasse) === 1,
-                    nivelMinimo: Number(e.nivelMinimo) || 1
-                }));
-
-            const poderesDaClasse = poderesNormalizados
-                .filter(p => p.classe_id === c.id)
-                .map(p => ({
-                    ...p,
-                    efeitos: poderesEfeitosNormalizados
-                        .filter(e => e.registro_id === String(p.id))
-                        .sort((a, b) => a.ordem - b.ordem),
-                    escolhas: poderesEscolhasNormalizados
-                        .filter(e => e.registro_id === String(p.id))
-                        .sort((a, b) => a.ordem - b.ordem),
-                    incrementos: poderesIncrementosNormalizados
-                        .filter(e => e.registro_id === String(p.id))
-                        .sort((a, b) => a.ordem - b.ordem)
-                }));
-
-            return {
-                ...c,
-                pvNivel1: Number(c.pvNivel1) || 0,
-                pvPorNivel: Number(c.pvPorNivel) || 0,
-                pmPorNivel: Number(c.pmPorNivel) || 0,
-                usaMagia: Number(c.usaMagia) || 0,
-                habilidades: habilidadesDaClasse,
-                efeitos: efeitosDaClasse,
-                escolhas: escolhasDaClasse,
-                poderes: poderesDaClasse,
-                atributoPrincipal: c.atributoPrincipal || "",
-                periciasClasseTexto: c.periciasClasseTexto || "",
-                proficienciasTexto: c.proficienciasTexto || ""
-            };
-        });
-    } catch (err) {
-        console.warn("Usando classes fallback:", err);
-        CLASSES_DB = CLASSES_FALLBACK;
-    }
-
-    CLASSES_DB_CARREGADO = true;
+        return {
+            ...c,
+            pvNivel1: Number(c.pvNivel1) || 0,
+            pvPorNivel: Number(c.pvPorNivel) || 0,
+            pmPorNivel: Number(c.pmPorNivel) || 0,
+            usaMagia: Number(c.usaMagia) || 0,
+            habilidades: habilidadesDaClasse,
+            efeitos: efeitosDaClasse,
+            escolhas: escolhasDaClasse,
+            poderes: poderesDaClasse,
+            atributoPrincipal: c.atributoPrincipal || "",
+            periciasClasseTexto: c.periciasClasseTexto || "",
+            proficienciasTexto: c.proficienciasTexto || ""
+        };
+    });
 }
 
-async function carregarPoderesMagiasDB() {
-    if (PODERES_MAGIAS_DB_CARREGADO) return;
 
-    try {
-        const res = await fetch("poderes_magias.json");
-        if (!res.ok) throw new Error("poderes_magias.json não encontrado");
-
-        const data = await res.json();
-
-        PODERES_MAGIAS_DB = {
-            registros: data.poderes_magias || [],
-            efeitos: data.poderes_magias_efeitos || [],
-            escolhas: data.poderes_magias_escolhas || [],
-            incrementos: data.poderes_magias_incrementos || [],
-            habilidadesGerais: data.habilidades_gerais || []
-        };
-    } catch (err) {
-        console.warn("Erro carregando poderes_magias.json:", err);
-        PODERES_MAGIAS_DB = {
-            registros: [],
-            efeitos: [],
-            escolhas: [],
-            incrementos: [],
-            habilidadesGerais: []
-        };
+// Mantém o primeiro resultado de cada chave, como nas buscas originais com find.
+function indexarPrimeiro(linhas, chave) {
+    const indice = new Map();
+    for (const linha of linhas) {
+        const k = chave(linha);
+        if (!indice.has(k)) indice.set(k, linha);
     }
-
-    PODERES_MAGIAS_DB_CARREGADO = true;
+    return indice;
 }
 
-async function carregarItensEquipamentosDB() {
-    if (ITENS_EQUIPAMENTOS_DB_CARREGADO) return;
-
-    try {
-        const res = await fetch("itens_equipamentos.json");
-        if (!res.ok) throw new Error("itens_equipamentos.json não encontrado");
-
-        const data = await res.json();
-
-        ITENS_EQUIPAMENTOS_DB = {
-            registros: data.itens_equipamentos || [],
-            atributos: data.itens_equipamentos_atributos || [],
-            efeitos: data.itens_equipamentos_efeitos || [],
-            melhorias: data.melhorias || [],
-            melhoriasRegras: data.melhorias_regras || [],
-            materiaisEspeciais: data.materiais_especiais || [],
-            encantamentos: data.encantamentos || [],
-            encantamentosRegras: data.encantamentos_regras || []
-        };
-    } catch (err) {
-        console.warn("Erro carregando itens_equipamentos.json:", err);
-        ITENS_EQUIPAMENTOS_DB = {
-            registros: [],
-            atributos: [],
-            efeitos: [],
-            melhorias: [],
-            melhoriasRegras: [],
-            materiaisEspeciais: [],
-            encantamentos: [],
-            encantamentosRegras: []
-        };
+function instalarPoderesMagiasDB(data) {
+    const registros = data.poderes_magias;
+    const porRegistro = new Map();
+    for (const inc of data.poderes_magias_incrementos) {
+        const chave = String(inc.registro_id);
+        if (!porRegistro.has(chave)) porRegistro.set(chave, []);
+        porRegistro.get(chave).push(inc);
     }
+    for (const lista of porRegistro.values()) {
+        lista.sort((a,b)=>(Number(a.ordem)||0)-(Number(b.ordem)||0));
+    }
+    PODERES_MAGIAS_DB = {
+        registros,
+        efeitos: data.poderes_magias_efeitos,
+        escolhas: data.poderes_magias_escolhas,
+        incrementos: data.poderes_magias_incrementos,
+        habilidadesGerais: data.habilidades_gerais,
+        porId: indexarPrimeiro(registros, r=>String(r.id)),
+        porNome: indexarPrimeiro(registros, r=>String(r.tipoRegistro).toLowerCase() + '/' + normalizarTextoRegra(r.nome || '')),
+        porRegistro
+    };
+}
+function instalarItensEquipamentosDB(data) {
 
-    ITENS_EQUIPAMENTOS_DB_CARREGADO = true;
+    ITENS_EQUIPAMENTOS_DB = {
+        registros: data.itens_equipamentos,
+        porId: indexarPrimeiro(data.itens_equipamentos, r=>String(r.id)),
+        porItem: indexarPrimeiro(data.itens_equipamentos_atributos, r=>String(r.registro_id)),
+        atributos: data.itens_equipamentos_atributos || [],
+        efeitos: data.itens_equipamentos_efeitos || [],
+        melhorias: data.melhorias || [],
+        melhoriasRegras: data.melhorias_regras || [],
+        materiaisEspeciais: data.materiais_especiais || [],
+        encantamentos: data.encantamentos || [],
+        encantamentosRegras: data.encantamentos_regras || []
+    };
 }
 
 let ORIGENS_DB = [];
 let ORIGENS_HABILIDADES_DB = [];
 let ORIGENS_EFEITOS_DB = [];
 let ORIGENS_ESCOLHAS_DB = [];
-let ORIGENS_DB_CARREGADO = false;
 
-async function carregarOrigensDB() {
-    if (ORIGENS_DB_CARREGADO) return;
+function instalarOrigensDB(data) {
 
-    try {
-        const res = await fetch("origem.json");
-        if (!res.ok) throw new Error("origem.json não encontrado");
+    ORIGENS_HABILIDADES_DB = data.origem_habilidades || [];
+    ORIGENS_EFEITOS_DB = data.origem_efeitos || [];
+    ORIGENS_ESCOLHAS_DB = data.origem_escolhas || [];
 
-        const data = await res.json();
-
-        ORIGENS_HABILIDADES_DB = data.origem_habilidades || [];
-        ORIGENS_EFEITOS_DB = data.origem_efeitos || [];
-        ORIGENS_ESCOLHAS_DB = data.origem_escolhas || [];
-
-        ORIGENS_DB = (data.origem || []).map(origem => ({
-            ...origem,
-            habilidades: ORIGENS_HABILIDADES_DB
-                .filter(h => h.origem_id === origem.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0)),
-            efeitos: ORIGENS_EFEITOS_DB
-                .filter(e => e.origem_id === origem.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0)),
-            escolhas: ORIGENS_ESCOLHAS_DB
-                .filter(e => e.origem_id === origem.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-        }));
-    } catch (err) {
-        console.warn("Erro carregando origem.json:", err);
-        ORIGENS_DB = [];
-        ORIGENS_HABILIDADES_DB = [];
-        ORIGENS_EFEITOS_DB = [];
-        ORIGENS_ESCOLHAS_DB = [];
-    }
-
-    ORIGENS_DB_CARREGADO = true;
+    ORIGENS_DB = (data.origem || []).map(origem => ({
+        ...origem,
+        habilidades: ORIGENS_HABILIDADES_DB
+            .filter(h => h.origem_id === origem.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0)),
+        efeitos: ORIGENS_EFEITOS_DB
+            .filter(e => e.origem_id === origem.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0)),
+        escolhas: ORIGENS_ESCOLHAS_DB
+            .filter(e => e.origem_id === origem.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
+    }));
 }
-async function carregarDivindadesDB() {
-    if (DIVINDADES_DB_CARREGADO) return;
+function instalarDivindadesDB(data) {
 
-    try {
-        const res = await fetch("divindades.json");
-        if (!res.ok) throw new Error("divindades.json não encontrado");
+    const registros = data.divindades || data.Divindades || [];
 
-        const data = await res.json();
-
-        const registros = data.divindades || data.Divindades || [];
-
-        DIVINDADES_DB = registros
-            .map(d => ({
-                id: String(d.id || "").trim(),
-                nome: String(d.nome || "").trim(),
-                descricao: String(d.descricao || "").trim(),
-                crencas_e_objetivos: String(d.crencas_e_objetivos || "").trim(),
-                simbolo: String(d.simbolo || "").trim(),
-                energia: String(d.energia || "").trim(),
-                arma_preferida: String(d.arma_preferida || "").trim(),
-                devotos_racas: String(d.devotos_racas || "").trim(),
-                devotos_classes: String(d.devotos_classes || "").trim(),
-                poderes: String(d.poderes || "").trim(),
-                obrigacoes_restricoes: String(d.obrigacoes_restricoes || "").trim()
-            }))
-            .filter(d => d.id && d.nome)
-            .sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""), "pt-BR"));
-    } catch (err) {
-        console.warn("Erro carregando divindades.json:", err);
-        DIVINDADES_DB = [];
-    }
-
-    DIVINDADES_DB_CARREGADO = true;
+    DIVINDADES_DB = registros
+        .map(d => ({
+            id: String(d.id || "").trim(),
+            nome: String(d.nome || "").trim(),
+            descricao: String(d.descricao || "").trim(),
+            crencas_e_objetivos: String(d.crencas_e_objetivos || "").trim(),
+            simbolo: String(d.simbolo || "").trim(),
+            energia: String(d.energia || "").trim(),
+            arma_preferida: String(d.arma_preferida || "").trim(),
+            devotos_racas: String(d.devotos_racas || "").trim(),
+            devotos_classes: String(d.devotos_classes || "").trim(),
+            poderes: String(d.poderes || "").trim(),
+            obrigacoes_restricoes: String(d.obrigacoes_restricoes || "").trim()
+        }))
+        .filter(d => d.id && d.nome)
+        .sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""), "pt-BR"));
 }
 
-async function carregarTodosOsBancos() {
-    // Carregamento em paralelo: cada função popula sua própria variável global
-    // e nenhuma depende do resultado das outras, então não há motivo para serializar.
-    await Promise.all([
-        carregarRacasDB(),
-        carregarClassesDB(),
-        carregarPoderesMagiasDB(),
-        carregarItensEquipamentosDB(),
-        carregarOrigensDB(),
-        carregarDivindadesDB(),
-        carregarAmeacasDB(),
-        carregarRegrasDB()
-    ]);
+// Os cálculos continuam síncronos. A tela só recebe controle com suas dependências prontas.
+const Catalogos = (function(){
+    const ficha = ['racas','classes','poderes_magias','itens_equipamentos','divindades'];
+    const grupos = {
+        ficha, criacao:[...ficha,'origem'], regras:['regras'], ameacas:['ameacas']
+    };
+    const estados = new Map();
+    const bases = {
+        racas: ['racas racas_habilidades racas_efeitos racas_escolhas', instalarRacasDB],
+        classes: ['classes classes_habilidades classes_efeitos classes_escolhas classes_poderes classes_poderes_efeitos classes_poderes_escolhas classes_poderes_incrementos classes_caminhos', instalarClassesDB],
+        poderes_magias: ['poderes_magias habilidades_gerais poderes_magias_efeitos poderes_magias_escolhas poderes_magias_incrementos', instalarPoderesMagiasDB],
+        itens_equipamentos: ['itens_equipamentos itens_equipamentos_atributos itens_equipamentos_efeitos melhorias melhorias_regras materiais_especiais encantamentos encantamentos_regras', instalarItensEquipamentosDB],
+        divindades: ['divindades', instalarDivindadesDB],
+        origem: ['origem origem_habilidades origem_efeitos origem_escolhas', instalarOrigensDB],
+        regras: ['pericias acoes manobras_combate tipos_acao', instalarRegrasDB],
+        ameacas: ['ameacas ameacas_poderes ameacas_magias ameacas_equipamento ameacas_tesouro', instalarAmeacasDB]
+    };
+    const vazias = new Set(['classes_poderes_efeitos','poderes_magias_efeitos','poderes_magias_escolhas','itens_equipamentos_efeitos']);
+    function validar(data, campos){
+        for(const chave of campos.split(' ')){
+            // Também aceita as colunas antigas exportadas pela planilha.
+            const antiga=chave.split('_').map(p=>p[0].toUpperCase()+p.slice(1)).join('_');
+            if(data[chave] == null && (chave.startsWith('classes_') || chave==='divindades')) data[chave]=data[antiga];
+            const linhas=data[chave];
+            if(!Array.isArray(linhas) || (!linhas.length && !vazias.has(chave)) ||
+                linhas.some(l=>!l || typeof l!=='object' || Array.isArray(l))) throw Error('Tabela inválida: '+chave);
+        }
+    }
+    function carregar(nome){
+        const anterior=estados.get(nome);
+        if(anterior && anterior.status!=='erro') return anterior.promessa;
+        const estado={status:'carregando'};
+        estados.set(nome,estado);
+        estado.promessa=(async()=>{
+            const [campos,instalar]=bases[nome];
+            const controle=typeof AbortController==='function'?new AbortController():null;
+            const timer=controle && setTimeout(()=>controle.abort(),20000);
+            try{
+                const resposta=await fetch(nome+'.json',{signal:controle?.signal,cache:anterior?'reload':'default'});
+                if(!resposta.ok) throw Error('HTTP '+resposta.status);
+                const dados=await resposta.json();
+                validar(dados,campos);
+                instalar(dados);
+                estado.status='pronto';
+            }catch(erro){
+                estado.status='erro';
+                throw new Error(nome+'.json',{cause:erro});
+            }finally{
+                if(timer)clearTimeout(timer);
+            }
+        })();
+        return estado.promessa;
+    }
+    const pronto=grupo=>grupos[grupo].every(n=>estados.get(n)?.status==='pronto');
+    const preparar=grupo=>Promise.all(grupos[grupo].map(carregar));
+    let pendente=null;
+    function cancelar(){
+        if(!pendente)return;
+        pendente.close();
+        pendente.remove();
+        pendente=null;
+    }
+    // O diálogo fica fora do app para sobreviver à atualização de uma mesa.
+    function entrar(grupo,acao){
+        cancelar();
+        if(pronto(grupo)) return acao();
+        const tela=state.screen, usuario=window.T20Supabase?.SUPA?.state?.user?.id, mesa=state.mestre?.mesaId;
+        const d=document.createElement('dialog');
+        pendente=d;
+        d.className='catalogo-aviso';
+        d.setAttribute('aria-labelledby','catalogo-texto');
+        d.innerHTML='<p role="status" id="catalogo-texto"></p><button hidden>Tentar novamente</button> <button>Cancelar</button>';
+        const [repetir,sair]=d.querySelectorAll('button');
+        const texto=d.querySelector('p');
+        const vigente=()=>tela===state.screen && usuario===window.T20Supabase?.SUPA?.state?.user?.id &&
+            (tela!=='mestre'||mesa===state.mestre?.mesaId);
+        sair.onclick=cancelar;
+        d.oncancel=cancelar;
+        document.body.append(d);
+        async function tentar(){
+            repetir.hidden=true;
+            texto.textContent='Carregando dados da aventura…';
+            const timer=setTimeout(()=>{if(pendente===d && !d.open)d.showModal()},160);
+            try{
+                await preparar(grupo);
+            }catch(erro){
+                if(pendente!==d)return;
+                if(!vigente())return cancelar();
+                texto.textContent='Não foi possível carregar '+erro.message+'. Verifique a conexão e tente novamente.';
+                repetir.hidden=false;
+                if(!d.open)d.showModal();
+                repetir.focus();
+                return;
+            }finally{clearTimeout(timer)}
+            if(pendente!==d)return;
+            cancelar();
+            if(vigente())return acao();
+        }
+        repetir.onclick=tentar;
+        return tentar();
+    }
+    return {entrar,cancelar,preparar,pronto,estado:nome=>estados.get(nome)?.status,todos:()=>Promise.all(Object.keys(bases).map(carregar))};
+})();
+
+function carregarTodosOsBancos() {
+    return Catalogos.todos();
 }
 
 function getClasseSelecionadaCriacao() {
@@ -746,95 +662,82 @@ function getClasseSelecionadaCriacao() {
 }
 
 
-async function carregarRacasDB() {
-    if (RACAS_DB_CARREGADO) return;
+function instalarRacasDB(data) {
 
-    try {
-        const res = await fetch("racas.json");
-        if (!res.ok) throw new Error("racas.json não encontrado");
+    const racas = data.racas || [];
+    const habilidades = data.racas_habilidades || [];
+    const efeitos = data.racas_efeitos || [];
+    const escolhas = data.racas_escolhas || [];
 
-        const data = await res.json();
+    RACAS_DB = racas.map(r => {
+        const habilidadesDaRaca = habilidades
+            .filter(h => h.raca_id === r.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
+            .map(h => ({
+                id: h.id,
+                nome: h.nome || "",
+                descricao: h.descricao || "",
+                custoPm: Number(h.custoPm) || 0,
+                ativavel: Number(h.ativavel) === 1,
+                permiteIntensificar: Number(h.permiteIntensificar) === 1,
+                origemTipo: h.origemTipo || "Raça",
+                origemNome: h.origemNome || r.nome
+            }));
 
-        const racas = data.racas || [];
-        const habilidades = data.racas_habilidades || [];
-        const efeitos = data.racas_efeitos || [];
-        const escolhas = data.racas_escolhas || [];
+        const efeitosDaRaca = efeitos
+            .filter(e => e.raca_id === r.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
+            .map(e => ({
+                id: e.id,
+                habilidade_id: e.habilidade_id || "",
+                tipo: e.tipo || "",
+                alvo: e.alvo || "",
+                valor: e.valor === "" || e.valor == null ? null : Number(e.valor),
+                valorTexto: e.valorTexto || "",
+                nomeAdicionado: e.nomeAdicionado || "",
+                descricao: e.descricao || "",
+                custoPm: e.custoPm === "" || e.custoPm == null ? 0 : Number(e.custoPm),
+                ativavel: Number(e.ativavel) === 1,
+                permiteIntensificar: Number(e.permiteIntensificar) === 1,
+                bonusAtaque: e.bonusAtaque === "" || e.bonusAtaque == null ? 0 : Number(e.bonusAtaque),
+                dano: e.dano || "",
+                critico: e.critico || "",
+                tipoAtaque: e.tipoAtaque || "",
+                alcance: e.alcance || "",
+                filtro: e.filtro || ""
+            }));
 
-        RACAS_DB = racas.map(r => {
-            const habilidadesDaRaca = habilidades
-                .filter(h => h.raca_id === r.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-                .map(h => ({
-                    id: h.id,
-                    nome: h.nome || "",
-                    descricao: h.descricao || "",
-                    custoPm: Number(h.custoPm) || 0,
-                    ativavel: Number(h.ativavel) === 1,
-                    permiteIntensificar: Number(h.permiteIntensificar) === 1,
-                    origemTipo: h.origemTipo || "Raça",
-                    origemNome: h.origemNome || r.nome
-                }));
+        const escolhasDaRaca = escolhas
+            .filter(c => c.raca_id === r.id)
+            .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
+            .map(c => ({
+                id: c.id,
+                habilidade_id: c.habilidade_id || "",
+                tipo: c.tipo || "",
+                titulo: c.titulo || "",
+                descricao: c.descricao || "",
+                quantidade: Number(c.quantidade) || 0,
+                filtro: c.filtro || "",
+                opcoesTexto: c.opcoesTexto || "",
+                regrasGrupo: c.regrasGrupo || "",
+                dependeDe: c.dependeDe || ""
+            }));
 
-            const efeitosDaRaca = efeitos
-                .filter(e => e.raca_id === r.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-                .map(e => ({
-                    id: e.id,
-                    habilidade_id: e.habilidade_id || "",
-                    tipo: e.tipo || "",
-                    alvo: e.alvo || "",
-                    valor: e.valor === "" || e.valor == null ? null : Number(e.valor),
-                    valorTexto: e.valorTexto || "",
-                    nomeAdicionado: e.nomeAdicionado || "",
-                    descricao: e.descricao || "",
-                    custoPm: e.custoPm === "" || e.custoPm == null ? 0 : Number(e.custoPm),
-                    ativavel: Number(e.ativavel) === 1,
-                    permiteIntensificar: Number(e.permiteIntensificar) === 1,
-                    bonusAtaque: e.bonusAtaque === "" || e.bonusAtaque == null ? 0 : Number(e.bonusAtaque),
-                    dano: e.dano || "",
-                    critico: e.critico || "",
-                    tipoAtaque: e.tipoAtaque || "",
-                    alcance: e.alcance || "",
-                    filtro: e.filtro || ""
-                }));
-
-            const escolhasDaRaca = escolhas
-                .filter(c => c.raca_id === r.id)
-                .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-                .map(c => ({
-                    id: c.id,
-                    habilidade_id: c.habilidade_id || "",
-                    tipo: c.tipo || "",
-                    titulo: c.titulo || "",
-                    descricao: c.descricao || "",
-                    quantidade: Number(c.quantidade) || 0,
-                    filtro: c.filtro || "",
-                    opcoesTexto: c.opcoesTexto || "",
-                    regrasGrupo: c.regrasGrupo || "",
-                    dependeDe: c.dependeDe || ""
-                }));
-
-            return {
-                ...r,
-                atributosFixos: {
-                    forca: Number(r.forca) || 0,
-                    destreza: Number(r.destreza) || 0,
-                    constituicao: Number(r.constituicao) || 0,
-                    inteligencia: Number(r.inteligencia) || 0,
-                    sabedoria: Number(r.sabedoria) || 0,
-                    carisma: Number(r.carisma) || 0
-                },
-                habilidades: habilidadesDaRaca,
-                efeitos: efeitosDaRaca,
-                escolhas: escolhasDaRaca
-            };
-        });
-    } catch (err) {
-        console.warn("Usando raças fallback:", err);
-        RACAS_DB = RACAS_FALLBACK;
-    }
-
-    RACAS_DB_CARREGADO = true;
+        return {
+            ...r,
+            atributosFixos: {
+                forca: Number(r.forca) || 0,
+                destreza: Number(r.destreza) || 0,
+                constituicao: Number(r.constituicao) || 0,
+                inteligencia: Number(r.inteligencia) || 0,
+                sabedoria: Number(r.sabedoria) || 0,
+                carisma: Number(r.carisma) || 0
+            },
+            habilidades: habilidadesDaRaca,
+            efeitos: efeitosDaRaca,
+            escolhas: escolhasDaRaca
+        };
+    });
 }
 function iconePericiaSomenteTreinada() {
     return `
@@ -1577,6 +1480,7 @@ function recalcularCdMagiasFichaAtual() {
     const ficha = getFichaAtual();
     if (!ficha) return;
 
+    delete ficha.cdMagiasManual;
     atualizarCdMagiasNaFicha(ficha, true);
     saveFichas();
     render();
@@ -1585,11 +1489,6 @@ function recalcularCdMagiasFichaAtual() {
 function abrirModalEdicaoFichaMobile(tipo) {
     const ficha = getFichaAtual();
     if (!ficha) return;
-
-    if (tipo === "cdMagias") {
-        atualizarCdMagiasNaFicha(ficha, true);
-        saveFichas();
-    }
 
     state.modal = "ficha_mobile_edicao";
     state.modalPayload = { tipo };
@@ -1630,7 +1529,14 @@ function salvarEFecharModalEdicaoFichaMobile() {
         } else if (tipo === "deslocamento") {
             ficha.deslocamento = getCampoModalFichaMobile("deslocamento");
         } else if (tipo === "cdMagias") {
-            ficha.cdMagias = getNumeroModalFichaMobile("cdMagias");
+            const valor = getNumeroModalFichaMobile("cdMagias");
+            if (document.querySelector("#cd-automatica")?.checked) {
+                delete ficha.cdMagiasManual;
+                atualizarCdMagiasNaFicha(ficha, true);
+            } else if (valor !== Number(ficha.cdMagias) || valor === calcularCdMagiasBase(ficha)) {
+                ficha.cdMagiasManual = valor;
+                ficha.cdMagias = valor;
+            }
         }
 
         saveFichas();
@@ -1927,25 +1833,19 @@ function getPoderClassePorNome(classeId, nome) {
 }
 
 function getRegistroPoderMagiaPorId(id) {
-    return (PODERES_MAGIAS_DB.registros || []).find(r => String(r.id) === String(id)) || null;
+    return PODERES_MAGIAS_DB.porId?.get(String(id)) || null;
 }
 function getRegistroMagiaPorNome(nome) {
     const alvo = normalizarTextoRegra(nome || "");
     if (!alvo) return null;
 
-    return (PODERES_MAGIAS_DB.registros || []).find(r =>
-        String(r.tipoRegistro || "").toLowerCase() === "magia" &&
-        normalizarTextoRegra(r.nome || "") === alvo
-    ) || null;
+    return PODERES_MAGIAS_DB.porNome?.get("magia/" + alvo) || null;
 }
 function getRegistroPoderPorNome(nome) {
     const alvo = normalizarTextoRegra(nome || "");
     if (!alvo) return null;
 
-    return (PODERES_MAGIAS_DB.registros || []).find(r =>
-        String(r.tipoRegistro || "").toLowerCase() === "poder" &&
-        normalizarTextoRegra(r.nome || "") === alvo
-    ) || null;
+    return PODERES_MAGIAS_DB.porNome?.get("poder/" + alvo) || null;
 }
 function montarIncrementosDaMagia(registroId) {
     return getIncrementosPoderMagia(registroId).map(inc => ({
@@ -2054,9 +1954,7 @@ function getHabilidadeGeralPorId(id) {
 }
 
 function getIncrementosPoderMagia(registroId) {
-    return (PODERES_MAGIAS_DB.incrementos || [])
-        .filter(i => String(i.registro_id) === String(registroId))
-        .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
+    return PODERES_MAGIAS_DB.porRegistro?.get(String(registroId))?.slice() || [];
 }
 
 function getItemEquipamentoCompletoPorId(id) {
@@ -3594,11 +3492,11 @@ function buscarItensPorCategoria(categoria, opcoes = {}) {
 }
 
 function getItemEquipamentoPorId(id) {
-    return (ITENS_EQUIPAMENTOS_DB.registros || []).find(r => String(r.id) === String(id)) || null;
+    return ITENS_EQUIPAMENTOS_DB.porId?.get(String(id)) || null;
 }
 
 function getAtributosItemEquipamento(registroId) {
-    return (ITENS_EQUIPAMENTOS_DB.atributos || []).find(r => String(r.registro_id) === String(registroId)) || null;
+    return ITENS_EQUIPAMENTOS_DB.porItem?.get(String(registroId)) || null;
 }
 
 function buscarMelhoriasPorFiltro(filtro, opcoes = {}) {
@@ -4315,7 +4213,7 @@ function reconstruirTreinosPericiaDaFicha(ficha) {
     const oficios = garantirOficiosFicha(ficha);
 
     (ficha.pericias || []).forEach(pericia => {
-        pericia.treinada = false;
+        pericia.treinada = pericia.treinoManual === true;
     });
 
     (ficha.efeitosAplicados || []).forEach(efeito => {
@@ -4503,7 +4401,7 @@ function renderModalEspecializacoesOficioEscolha() {
           <div class="overlay-body mf-add-habilidade-body mf-magia-detail-body">
             <div class="mf-magia-detail-scroll">
               <div class="mf-magia-detail-card">
-                <div class="mf-magia-detail-card-title">Especializacoes</div>
+                <div class="mf-magia-detail-card-title">Especializações</div>
                 <div class="mf-detail-choice-list">
     ${especializacoesDisponiveis.length === 0
             ? `<div class="mf-magia-detail-vazio">Todas as especializacoes de Oficio ja foram aprendidas.</div>`
@@ -6223,6 +6121,7 @@ function limparRascunhoCriacao() {
 }
 
 function continuarRascunhoCriacao() {
+    if (!Catalogos.pronto("criacao")) return Catalogos.entrar("criacao", () => continuarRascunhoCriacao());
     const rascunho = carregarRascunhoCriacaoSalvo();
     if (!rascunho) {
         alert("Não foi possível carregar a ficha em andamento salva.");
@@ -6253,6 +6152,7 @@ function cancelarCriacaoFicha() {
 }
 
 async function iniciarCriacaoFicha() {
+    if (!Catalogos.pronto("criacao")) return Catalogos.entrar("criacao", () => iniciarCriacaoFicha());
     const rascunhoExistente = carregarRascunhoCriacaoSalvo();
     if (rascunhoExistente) {
         const ok = confirm(
@@ -6262,8 +6162,6 @@ async function iniciarCriacaoFicha() {
         await excluirImagensPersonagemDaFicha(rascunhoExistente?.criacao?.ficha);
         limparRascunhoCriacao();
     }
-
-    await carregarTodosOsBancos();
 
     const ficha = fichaVazia();
 
@@ -7190,6 +7088,7 @@ function concluirCriacaoFicha() {
 
     state.fichas.unshift(ficha);
     state.fichaAtualId = ficha.id;
+    if (typeof Arton !== "undefined") Arton.iniciar();
     recalcularEquipamentosEFicha(ficha);
     saveFichas();
     limparRascunhoCriacao();
@@ -7253,7 +7152,9 @@ async function carregarFichasDoUsuario() {
     render();
 
     try {
+        const perfil=window.T20Supabase.SUPA.state.user.id;
         const registros = await window.T20Supabase.listarMinhasFichas();
+        if(perfil!==window.T20Supabase.SUPA.state.user?.id)return;
 
         state.fichas = (registros || [])
             .map(r => r.ficha_json)
@@ -7262,7 +7163,7 @@ async function carregarFichasDoUsuario() {
         // Restaura a conexão com a mesa online, se havia uma ficha ativa
         // salva no banco. Isso corrige o bug em que, após um F5, o app
         // "esquecia" a mesa conectada e parava de sincronizar em silêncio.
-        const registroAtivoEmMesa = (registros || []).find(r => r.mesa_id && r.is_active);
+        const registroAtivoEmMesa = (registros || []).find(r => r.mesa_id && r.is_active && !r.ficha_json?.npcLocal && r.ficha_json?.tipoRegistro!=="ameaca_mestre");
         if (registroAtivoEmMesa) {
             state.mesaOnlineId = registroAtivoEmMesa.mesa_id;
             try {
@@ -7428,6 +7329,7 @@ function getRegrasPericiaPorTipo(nomePericia) {
 }
 
 function abrirModalRegraPericia(nomePericia) {
+    if (!Catalogos.pronto("regras")) return Catalogos.entrar("regras", () => abrirModalRegraPericia(nomePericia));
     state.modal = "regraPericia";
     state.modalPayload = { nome: String(nomePericia || "") };
     setTimeout(() => {
@@ -7490,6 +7392,7 @@ function renderModalRegraPericia() {
 }
 
 function abrirModalRegras() {
+    if (!Catalogos.pronto("regras")) return Catalogos.entrar("regras", () => abrirModalRegras());
     garantirEstadoRegrasMestre();
     state.modal = "regras";
     setTimeout(() => {
@@ -7697,7 +7600,7 @@ function montarHtmlFichaMestre() {
             state.fichaAtualId = selecionada.ficha.id;
         }
 
-        renderFicha();
+        renderFicha(true);
         return removerFlutuantesDaFichaNoMestre(app.innerHTML);
     } finally {
         state.screen = screenAnterior;
@@ -7907,6 +7810,7 @@ function selecionarAmeacaMestre(instanciaId) {
     render();
 }
 async function excluirTodasAmeacasMestre() {
+    const mesaOriginal=state.mestre.abertura;
     garantirEstadoAmeacasMestre();
 
     const lista = state.mestre.ameacasEmCena || [];
@@ -7920,6 +7824,7 @@ async function excluirTodasAmeacasMestre() {
             await window.T20Supabase.removerTodasAmeacasMestreDaMesa(state.mestre.mesaId);
         }
 
+        if(mesaOriginal!==state.mestre.abertura)return;
         state.mestre.ameacasEmCena = [];
         state.mestre.ameacaSelecionadaInstanciaId = "";
 
@@ -8020,79 +7925,64 @@ function renderListaAmeacasAtivasMestre() {
     }).join("");
 }
 
+// Uma resposta pertence à abertura e ao perfil que fizeram a consulta.
 async function carregarAreaDoMestre() {
-    const mesaId = String(state.mestre?.mesaId || "").trim();
-    if (!mesaId) {
-        alert("Informe o ID da mesa.");
-        return;
-    }
-
-    if (!window.T20Supabase?.SUPA?.state?.user) {
-        alert("Faça login online antes de abrir a Área do Mestre.");
-        return;
-    }
-
-    garantirEstadoAmeacasMestre();
-
-    state.mestre.carregando = true;
+    const s=state.mestre, api=window.T20Supabase, usuario=api?.SUPA?.state?.user?.id;
+    const mesaId=s.mesaId;
+    if (!usuario || !mesaId) return;
+    s.perfil=usuario;
+    const chave=s.abertura=uid();
+    const atual=()=>s===state.mestre && chave===s.abertura && s.mesaId===mesaId &&
+        api.SUPA.state.user?.id===usuario && state.screen==="mestre";
+    s.carregando=true;
+    s.falha=false;
     render();
-
-    async function recarregarDadosMesa() {
-        const registros = await window.T20Supabase.listarFichasAtivasDaMesa(mesaId);
-
-        const fichasNormais = [];
-        const ameacas = [];
-
-        (registros || []).forEach(registro => {
-            const ficha = registro?.ficha_json || {};
-            const tipoRegistro = String(ficha?.tipoRegistro || "");
-
-            if (tipoRegistro === "ameaca_mestre") {
-                ameacas.push(ficha);
-            } else {
-                fichasNormais.push(registro);
+    let sequencia=0;
+    async function atualizar(){
+        if(!atual())return;
+        const pedido=++sequencia;
+        try {
+            const registros=await api.listarFichasAtivasDaMesa(mesaId);
+            if(!atual()||pedido!==sequencia)return;
+            const campo=document.activeElement;
+            if(campo?.closest('.gm-view')&&campo.matches('textarea,input,select')){
+                campo.addEventListener('blur',()=>setTimeout(()=>{
+                    if(atual()&&sequencia===pedido)atualizar();
+                },120),{once:true});
+                return;
             }
-        });
-
-        state.mestre.fichas = fichasNormais;
-        state.mestre.ameacasEmCena = ameacas;
-
-        if (
-            state.mestre.fichaSelecionadaId &&
-            !state.mestre.fichas.some(f => String(f.id) === String(state.mestre.fichaSelecionadaId))
-        ) {
-            state.mestre.fichaSelecionadaId = state.mestre.fichas[0]?.id || "";
-        }
-
-        if (
-            state.mestre.ameacaSelecionadaInstanciaId &&
-            !state.mestre.ameacasEmCena.some(a => String(a.instanciaId) === String(state.mestre.ameacaSelecionadaInstanciaId))
-        ) {
-            state.mestre.ameacaSelecionadaInstanciaId = state.mestre.ameacasEmCena[0]?.instanciaId || "";
-        }
-
-        if (!state.mestre.fichaSelecionadaId && !state.mestre.ameacaSelecionadaInstanciaId) {
-            if (state.mestre.fichas.length) {
-                state.mestre.fichaSelecionadaId = state.mestre.fichas[0].id;
-            } else if (state.mestre.ameacasEmCena.length) {
-                state.mestre.ameacaSelecionadaInstanciaId = state.mestre.ameacasEmCena[0].instanciaId;
+            const fichas=[],ameacas=[];
+            for(const r of registros||[]){
+                if(!r.ficha_json || (r.mesa_id && r.mesa_id!==mesaId))continue;
+                if(r.ficha_json.tipoRegistro==='ameaca_mestre')ameacas.push(r.ficha_json);
+                else if(!r.ficha_json.npcLocal)fichas.push(r);
             }
+            s.fichas=fichas;
+            s.ameacasEmCena=ameacas.map(a=>api.gravandoAmeaca?.(a.instanciaId) ? s.ameacasEmCena.find(local=>local.instanciaId===a.instanciaId)||a : a);
+            s.falha=false;
+            const lista=getListaFichasMestreComNpcs();
+            if(!getFichaMestreSelecionada())s.fichaSelecionadaId="";
+            if(!getAmeacaAtivaMestreSelecionada())s.ameacaSelecionadaInstanciaId="";
+            if(!s.fichaSelecionadaId&&!s.ameacaSelecionadaInstanciaId){
+                if(lista.length)s.fichaSelecionadaId=lista[0].id;
+                else s.ameacaSelecionadaInstanciaId=ameacas[0]?.instanciaId||"";
+            }
+            if(ameacas.length&&!Catalogos.pronto("ameacas")){
+                const pronto=()=>{if(atual()&&!state.modal)render()};
+                Catalogos.preparar("ameacas").then(pronto,pronto);
+            }
+        }catch(err){
+            if(!atual()||pedido!==sequencia)return;
+            s.falha=true;
         }
+        s.carregando=false;
+        if(!state.modal)render();
     }
-
     try {
-        await recarregarDadosMesa();
-
-        await window.T20Supabase.assinarMesaAtiva(mesaId, async () => {
-            await recarregarDadosMesa();
-            render();
-        });
-    } catch (err) {
-        console.error(err);
-        alert("Não foi possível carregar a Área do Mestre.");
-    } finally {
-        state.mestre.carregando = false;
-        render();
+        await api.assinarMesaAtiva(mesaId,atualizar);
+        await atualizar();
+    }catch(err){
+        if(atual()){s.carregando=false;s.falha=true;render()}
     }
 }
 function selecionarFichaMestre(id) {
@@ -8107,7 +7997,8 @@ async function carregarMinhasMesasMestre() {
     }
 
     try {
-        state.mestre.mesasCriadas = await window.T20Supabase.listarMinhasMesas();
+        const destino=state.mestre;
+        destino.mesasCriadas = await window.T20Supabase.listarMinhasMesas();
     } catch (err) {
         console.error(err);
         state.mestre.mesasCriadas = [];
@@ -8117,6 +8008,9 @@ async function carregarMinhasMesasMestre() {
 }
 
 async function selecionarMesaMestre(mesaId, mesaNome) {
+    state.mestre.ameacasEmCena=[];
+    state.mestre.ameacaSelecionadaInstanciaId='';
+    state.mestre.adicionando=false;
     state.mestre.mesaId = mesaId || "";
     state.mestre.mesaNome = mesaNome || "";
     state.mestre.fichas = [];
@@ -8130,23 +8024,16 @@ async function selecionarMesaMestre(mesaId, mesaNome) {
 }
 
 async function criarMesaMestre() {
-    const nome = prompt("Nome da mesa:");
+    const nome = prompt("Nome da mesa:")?.trim();
     if (!nome) return;
 
     try {
+        const destino=state.mestre;
         const mesaId = await window.T20Supabase.criarMesa(nome);
+        if(destino!==state.mestre||state.screen!=="mestre")return;
         await carregarMinhasMesasMestre();
 
-        const mesa = (state.mestre.mesasCriadas || []).find(m => m.id === mesaId);
-        if (mesa) {
-            state.mestre.mesaId = mesa.id;
-            state.mestre.mesaNome = mesa.nome;
-        } else {
-            state.mestre.mesaId = mesaId;
-            state.mestre.mesaNome = nome;
-        }
-
-        await carregarAreaDoMestre();
+        if(destino===state.mestre&&state.screen==='mestre')await selecionarMesaMestre(mesaId,nome.trim());
     } catch (err) {
         console.error(err);
         alert(err?.message || "Não foi possível criar a mesa.");
@@ -8165,6 +8052,10 @@ async function excluirMesaMestre() {
 
     try {
         await window.T20Supabase.excluirMesa(mesaId);
+        if(state.mestre.mesaId!==mesaId)return;
+        window.T20Supabase.encerrarMesa?.();
+        state.mestre.ameacasEmCena=[];
+        state.mestre.ameacaSelecionadaInstanciaId='';
         state.mestre.mesaId = "";
         state.mestre.mesaNome = "";
         state.mestre.fichas = [];
@@ -8477,7 +8368,7 @@ function sincronizarIniciativaMestre() {
     const ativosMap = new Map(itensAtivos.map(item => [item.uid, item]));
     const ordemAtual = Array.isArray(state.mestre.iniciativaOrdem) ? state.mestre.iniciativaOrdem : [];
 
-    const ordemFiltrada = ordemAtual.filter(uid => ativosMap.has(uid));
+    const ordemFiltrada = [...new Set(ordemAtual.filter(uid => ativosMap.has(uid)))];
     const faltantes = itensAtivos
         .map(item => item.uid)
         .filter(uid => !ordemFiltrada.includes(uid));
@@ -8702,555 +8593,8 @@ function renderModalIniciativaMestre() {
       </div>
     `;
 }
-function renderMestre() {
-    garantirEstadoAmeacasMestre();
-    if (!state.mestre._iniciativaCarregada) {
-        carregarIniciativaMestreDoStorage();
-        state.mestre._iniciativaCarregada = true;
-    }
+function renderMestre(){ Mesa.renderizar(); }
 
-    const fichaHtml = montarHtmlViewerMestre();
-    const listaFichas = getListaFichasMestreComNpcs();
-    sincronizarIniciativaMestre();
-
-    app.innerHTML = `
-    <div class="screen" style="padding:0; margin:0; width:100vw; height:100vh; max-width:none; overflow:auto; position:relative;">
-  <div class="mestre-viewport">
-      <style>
-        html, body {
-          overflow: auto;
-        }
-
-        #app {
-          min-height: 100vh;
-          overflow: visible;
-        }
-
-         .mestre-viewport {
-          width: 100%;
-          min-width: 100%;
-          min-height: 100vh;
-          position: relative;
-          overflow: visible;
-        }
-
-        .mestre-layout {
-          --mestre-scale: 0.5;
-          position: absolute;
-          top: 0;
-          right: 0;
-          min-height: calc(100vh / var(--mestre-scale));
-          width: 2548px;
-          min-width: 2548px;
-          background: transparent;
-          overflow: visible;
-          transform: scale(var(--mestre-scale));
-          transform-origin: top right;
-        }
-
-        .mestre-sidebar {
-          position: absolute;
-          top: 0;
-          left: auto;
-          right: 0;
-          width: 320px;
-          min-width: 320px;
-          height: 100%;
-          min-height: 100vh;
-          background-color: var(--metal-6);
-          background-image: url("images/background-grey.jpg");
-          background-position: center;
-          background-size: cover;
-          box-shadow:
-            0 0 0 1px var(--metal-1),
-            0 0 0 6px var(--metal-4),
-            0 0 0 7px var(--metal-5),
-            0 0 0 12px var(--metal-3),
-            0 0 0 14px var(--metal-2),
-            inset 0 0 30px rgba(0, 0, 0, 0.6),
-            inset 0 2px 2px rgba(255, 255, 255, 0.08);
-          z-index: 20;
-          display: flex;
-          flex-direction: column;
-        }
-
-        .mestre-sidebar-header {
-          padding: 18px 16px 14px;
-          border-bottom: none;
-          background: transparent;
-          color: var(--branco);
-          text-shadow: 0 1px 2px rgba(0,0,0,.55);
-        }
-
-        .mestre-sidebar-header .subtitle {
-          color: var(--preto);
-          font-size: 14px;
-          font-weight: 900;
-          text-align: center;
-        }
-
-        .mestre-sidebar-body {
-          flex: 1;
-          overflow: auto;
-          padding: 12px 14px 18px;
-        }
-
-        .mestre-sidebar-section {
-          margin-bottom: 18px;
-        }
-
-        .mestre-ficha-viewer {
-          margin-left: 0;
-          margin-right: 335px;
-          min-height: 100vh;
-          width: 2213px;
-          overflow: visible;
-          box-sizing: border-box;
-        }
-
-        .mestre-ficha-viewer > .screen > .topbar {
-          display: none !important;
-        }
-
-        .mestre-dual-view {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 16px;
-          min-height: 100vh;
-          padding: 16px;
-          align-items: start;
-          width: 100%;
-          min-width: 0;
-          box-sizing: border-box;
-        }
-
-        .mestre-view-pane {
-          min-width: 0;
-          background: transparent;
-          display: flex;
-          flex-direction: column;
-        }
-
-        .mestre-view-pane-header {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          min-height: 48px;
-          padding: 0 34px;
-          margin-bottom: 8px;
-          border: none;
-          border-radius: 0;
-          background: url("images/caixa-texto-2.webp") center / 30% 110% no-repeat;
-          color: var(--preto);
-          text-align: center;
-          text-transform: uppercase;
-        }
-
-        .mestre-view-pane-header .list-item-title {
-          font-size: 18px;
-          font-weight: 900;
-          line-height: 1;
-        }
-
-        .mestre-view-pane-body {
-          width: 100%;
-          overflow: visible;
-          flex: 1;
-          background: transparent;
-        }
-
-        .mestre-scale-wrap {
-          width: 100%;
-          overflow: visible;
-          background: transparent;
-        }
-
-        .mestre-scale-inner {
-          width: 100%;
-          zoom: 1;
-          transform: none;
-          background: transparent;
-        }
-
-        .mestre-scale-inner .screen,
-        .mestre-scale-inner .sheet-wrap,
-        .mestre-scale-inner .ameaca-sheet-wrap,
-        .mestre-scale-inner .sheet,
-        .mestre-scale-inner .ameaca-sheet {
-          width: 100% !important;
-          max-width: none !important;
-          min-width: 0 !important;
-          margin: 0 !important;
-          box-sizing: border-box !important;
-        }
-
-        .mestre-scale-inner .screen {
-          padding: 0 !important;
-          min-height: auto !important;
-          overflow: visible !important;
-        }
-
-        .mestre-scale-inner .sheet-wrap,
-        .mestre-scale-inner .ameaca-sheet-wrap {
-          padding: 0 !important;
-          background: transparent !important;
-        }
-
-        .mestre-scale-inner .sheet-wrap {
-          background-color: transparent !important;
-        }
-
-        .mestre-player-btn {
-          width: 100%;
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          min-height: 70px;
-          padding: 7px 14px;
-          border: none;
-          border-radius: 0;
-          background: url("images/caixa-texto-2.webp") center / 100% 100% no-repeat;
-          color: var(--preto);
-          cursor: pointer;
-          text-align: left;
-          margin-bottom: 10px;
-          font-family: "Alegreya Sans", sans-serif;
-          font-weight: 900;
-        }
-
-        .mestre-player-btn.ativo {
-          border: 3px solid var(--vermelho-escuro);
-          background-image: url("images/caixa-texto-2.webp");
-          color: var(--preto);
-          text-transform: uppercase;
-        }
-
-        .mestre-player-avatar {
-          width: 42px;
-          height: 42px;
-          border-radius: 999px;
-          background: var(--vermelho-escuro);
-          color: var(--branco);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-weight: 700;
-          flex: 0 0 auto;
-        }
-
-        .mestre-view-topbar {
-          position: fixed;
-          top: 16px;
-          left: 84px;
-          right: auto;
-          z-index: 899;
-          display: flex;
-          gap: 10px;
-        }
-
-        .mestre-layout .btn {
-          min-height: 46px;
-          border: none;
-          border-radius: 0;
-          background: url("images/caixa-texto-2.webp") center / 100% 100% no-repeat;
-          box-shadow: none;
-          color: var(--preto);
-          font-family: "Alegreya Sans", sans-serif;
-          font-size: 13px;
-          font-weight: 900;
-          line-height: 1;
-          padding: 0 16px;
-          text-align: center;
-          text-shadow: 0 1px 0 rgba(255,255,255,.45);
-          text-transform: none;
-        }
-
-        .mestre-layout .btn.primary,
-        .mestre-layout .btn.danger,
-        .mestre-back-btn {
-          background-image: url("images/caixa-texto-3.webp");
-          color: var(--branco);
-          text-shadow: 0 1px 2px rgba(0,0,0,.55);
-        }
-
-        .mestre-back-btn {
-          width: 112px;
-          min-height: 42px;
-          aspect-ratio: 791 / 291;
-          border: none;
-          border-radius: 0;
-          background: url("images/caixa-texto-3.webp") center / 100% 100% no-repeat !important;
-          box-shadow: none;
-          color: var(--branco) !important;
-          font-family: "Alegreya Sans", sans-serif;
-          font-size: 15px;
-          font-weight: 900;
-          line-height: 1;
-          padding: 0 16px;
-          text-align: center;
-          text-shadow: 0 1px 2px rgba(0,0,0,.55);
-          text-transform: uppercase !important;
-        }
-
-        .mestre-mesa-btn {
-          width: 100%;
-          min-height: 58px;
-          display: flex;
-          padding: 8px 18px;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          border: none;
-          border-radius: 0;
-          background: url("images/caixa-texto-2.webp") center / 100% 100% no-repeat;
-          color: var(--preto);
-          text-align: center;
-          cursor: pointer;
-          margin-bottom: 8px;
-          font-family: "Alegreya Sans", sans-serif;
-          font-weight: 900;
-        }
-
-        .mestre-mesa-btn.ativa {
-          background-image: url("images/caixa-texto-2.webp");
-          color: var(--preto);
-          text-transform: uppercase;
-        }
-
-        .mestre-section-toggle {
-          background-image: url("images/caixa-texto-2.webp");
-          color: var(--preto);
-          text-transform: uppercase;
-        }
-
-        .mestre-sidebar-title {
-          width: 100%;
-          min-height: 52px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 0 22px;
-          background: url("images/caixa-texto-3.webp") center / 100% 100% no-repeat;
-          color: var(--branco);
-          font-size: 20px;
-          font-weight: 900;
-          line-height: 1;
-          text-align: center;
-          text-shadow: 0 1px 2px rgba(0,0,0,.55);
-          box-sizing: border-box;
-        }
-
-        .mestre-sidebar-header > div:first-child {
-          width: 100%;
-          min-height: 52px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 0 22px;
-          background: url("images/caixa-texto-3.webp") center / 100% 100% no-repeat;
-          color: var(--branco);
-          font-size: 20px !important;
-          font-weight: 900 !important;
-          line-height: 1;
-          text-align: center;
-          text-shadow: 0 1px 2px rgba(0,0,0,.55);
-          box-sizing: border-box;
-        }
-
-        .mestre-sidebar .list-item-title {
-          color: inherit;
-          font-size: 16px;
-          font-weight: 900;
-          line-height: 1.05;
-        }
-
-        .mestre-sidebar-section > .list-item-title {
-          text-align: center;
-        }
-
-        .mestre-sidebar .list-item-sub {
-          color: inherit;
-          font-size: 12px;
-          font-weight: 800;
-          opacity: .82;
-        }
-
-        .mestre-sidebar .empty {
-          background: rgba(195, 168, 120, .82);
-          border-color: rgba(50, 34, 18, .45);
-          color: var(--preto);
-          font-weight: 900;
-        }
-
-        .mestre-player-row {
-          display: flex;
-          gap: 8px;
-          align-items: center;
-          margin-bottom: 10px;
-        }
-
-        .mestre-player-row .mestre-player-btn {
-          margin-bottom: 0;
-          flex: 1;
-        }
-      </style>
-
-      <div class="mestre-view-topbar">
-        <button class="btn mestre-back-btn" onclick="go('home')">VOLTAR</button>
-      </div>
-
-      <div class="mestre-layout">
-        <aside class="mestre-sidebar">
-          <div class="mestre-sidebar-header">
-            <div style="font-size:20px; font-weight:700;">Área do Mestre</div>
-            <div class="subtitle" style="margin-top:4px;">
-              ${state.mestre.mesaNome
-            ? `Mesa: ${escapeHtml(state.mestre.mesaNome)}`
-            : "Gerencie suas mesas e veja as fichas ativas"}
-            </div>
-          </div>
-
-          <div class="mestre-sidebar-body">
-            <div class="mestre-sidebar-section">
-              <div class="list-item-title" style="margin-bottom:8px;">Minhas mesas</div>
-
-              <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; justify-content:center;">
-                <button class="btn primary" type="button" onclick="criarMesaMestre()">Criar mesa</button>
-                <button class="btn danger" type="button" onclick="excluirMesaMestre()">Excluir mesa</button>
-                <button class="btn" type="button" onclick="abrirModalNpcAleatorio()">Criar NPC aleatório</button>
-                <button class="btn" type="button" onclick="abrirIniciativaMestre()">Iniciativa</button>
-                <button class="btn" type="button" onclick="abrirModalAmeacas()">Ameaças</button>
-                <button class="btn" type="button" onclick="abrirModalRegras()">Regras</button>
-                <button class="btn" type="button" onclick="abrirModal('dados')">Dados</button>
-              </div>
-
-              ${!(state.mestre.mesasCriadas || []).length
-            ? `<div class="empty">Você ainda não criou mesas.</div>`
-            : `
-                  <div>
-                    ${(state.mestre.mesasCriadas || []).map(mesa => `
-                      <button
-                        class="mestre-mesa-btn ${String(mesa.id) === String(state.mestre.mesaId) ? "ativa" : ""}"
-                        type="button"
-                        onclick="selecionarMesaMestre('${mesa.id}', decodeURIComponent('${encodeURIComponent(mesa.nome)}'))"
-                      >
-                        <div class="list-item-title">${escapeHtml(mesa.nome)}</div>
-                        <div class="list-item-sub">
-                          Criada em ${escapeHtml(new Date(mesa.created_at).toLocaleDateString("pt-BR"))}
-                        </div>
-                      </button>
-                    `).join("")}
-                  </div>
-                `}
-            </div>
-
-            <div class="mestre-sidebar-section">
-              <button
-                class="mestre-mesa-btn mestre-section-toggle"
-                type="button"
-                onclick="toggleJogadoresAtivosMestre()"
-                style="display:flex; justify-content:center; align-items:center; margin-bottom:8px;"
-              >
-                <span class="list-item-title" style="font-size:18px;">Jogadores ativos</span>
-                <span>${state.mestre.jogadoresAbertos ? "▾" : "▸"}</span>
-              </button>
-
-              ${state.mestre.jogadoresAbertos ? (
-            !listaFichas.length
-                ? `<div class="empty">Nenhum jogador ativo.</div>`
-                : listaFichas.map(item => {
-                    const ativo = String(item.id) === String(state.mestre.fichaSelecionadaId);
-                    const fichaBase = item.tipo === "npc_local" ? item.ficha : item.ficha_json;
-                    const nome = fichaBase?.nome || item?.nome || "Sem nome";
-                    const classe = fichaBase?.classesPersonagem?.[0]?.nome || fichaBase?.classe || "Sem classe";
-                    const nivel = fichaBase?.nivelTotal || fichaBase?.nivel || 1;
-                    const inicial = escapeHtml((nome || "?").charAt(0).toUpperCase());
-
-                    return `
-                        <div class="mestre-player-row">
-                          <button
-                            class="mestre-player-btn ${ativo ? "ativo" : ""}"
-                            type="button"
-                            onclick="selecionarFichaMestre('${item.id}')"
-                          >
-                            <div class="mestre-player-avatar">${inicial}</div>
-                            <div style="min-width:0;">
-                              <div class="list-item-title">
-                                ${escapeHtml(nome)}
-                                ${item.tipo === "npc_local" ? `<span class="subtitle"> ⬢ NPC</span>` : ``}
-                              </div>
-                              <div class="list-item-sub">${escapeHtml(classe)} ⬢ Nível ${escapeHtml(nivel)}</div>
-                            </div>
-                          </button>
-
-                          ${item.tipo === "npc_local" ? `
-                            <button
-                              class="btn danger"
-                              type="button"
-                              onclick="excluirNpcLocalMestre('${item.ficha.id}')"
-                              title="Excluir NPC"
-                            >
-                              ×
-                            </button>
-                          ` : ""}
-                        </div>
-                      `;
-                }).join("")
-        ) : ""}
-            </div>
-
-            <div class="mestre-sidebar-section">
-              <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
-                <button
-                  class="mestre-mesa-btn mestre-section-toggle"
-                  type="button"
-                  onclick="toggleAmeacasAtivasMestre()"
-                  style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0; flex:1;"
-                >
-                  <span class="list-item-title" style="font-size:18px;">Ameaças ativas</span>
-                  <span>${state.mestre.ameacasAbertas ? "▾" : "▸"}</span>
-                </button>
-
-                <button
-                  class="btn danger"
-                  type="button"
-                  onclick="excluirTodasAmeacasMestre()"
-                  title="Excluir todas as ameaças"
-                >
-                  Limpar
-                </button>
-              </div>
-
-              ${state.mestre.ameacasAbertas ? renderListaAmeacasAtivasMestre() : ""}
-            </div>
-          </div>
-        </aside>
-
-        <div class="mestre-ficha-viewer">
-          ${fichaHtml}
-        </div>
-          </div>
-          ${renderModalIniciativaMestre()}
-      </div>
-    </div>
-  `;
-    garantirResizeMestre();
-    atualizarEscalaMestre();
-
-    aplicarModoSomenteLeituraMestre();
-
-
-    const modalNpcHtml = renderNpcAleatorioModal();
-    if (modalNpcHtml) {
-        app.insertAdjacentHTML("beforeend", modalNpcHtml);
-    }
-
-    const modalAmeacasHtml = renderModalAmeacas();
-    if (modalAmeacasHtml) {
-        app.insertAdjacentHTML("beforeend", modalAmeacasHtml);
-    }
-
-}
 function exportarFichasJson() {
     try {
         const payload = {
@@ -9516,6 +8860,7 @@ function abrirModalAmeacas() {
 
     garantirEstadoAmeacasMestre();
 
+    if (!Catalogos.pronto("ameacas")) return Catalogos.entrar("ameacas", abrirModalAmeacas);
     state.modal = "ameacas";
     state.mestre.ameacasModal = {
         nd: "",
@@ -9710,6 +9055,10 @@ async function adicionarAmeacasSelecionadas() {
         (AMEACAS_DB.ameacas || []).map(a => [String(a.id || ""), a])
     );
 
+    if(state.mestre.adicionando)return;
+    const mesa=state.mestre, chave=mesa.abertura;
+    mesa.adicionando=true;
+    Mesa.total();
     let ultimaInstanciaId = "";
 
     try {
@@ -9777,7 +9126,9 @@ async function adicionarAmeacasSelecionadas() {
                     });
                 }
 
-                state.mestre.ameacasEmCena.push(instancia);
+                if(mesa!==state.mestre||mesa.abertura!==chave)return;
+                if(!mesa.ameacasEmCena.some(a=>a.instanciaId===instanciaId))mesa.ameacasEmCena.push(instancia);
+                if(--selecionadas[id].quantidade<=0)delete selecionadas[id];
             }
         }
 
@@ -9788,6 +9139,8 @@ async function adicionarAmeacasSelecionadas() {
     } catch (err) {
         console.error(err);
         alert(err?.message || "Não foi possível salvar as ameaças.");
+    } finally {
+        if(mesa.abertura===chave){mesa.adicionando=false;if(state.modal==="ameacas")render()}
     }
 }
 function renderModalAmeacas() {
@@ -9950,43 +9303,6 @@ function renderResumoAmeacasEmCena() {
         `).join("")}
       </div>
     `;
-}
-function getAmeacaCompletaPorId(ameacaId) {
-    const id = String(ameacaId || "").trim();
-    if (!id) return null;
-
-    const base = (AMEACAS_DB.ameacas || []).find(a => String(a.id || "").trim() === id);
-    if (!base) return null;
-
-    const poderes = (AMEACAS_DB.poderes || [])
-        .filter(p => String(p.ameaca_id || "").trim() === id)
-        .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
-
-    const magias = (AMEACAS_DB.magias || [])
-        .filter(m => String(m.ameaca_id || "").trim() === id)
-        .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0));
-
-    const equipamento = (AMEACAS_DB.equipamento || [])
-        .filter(e => String(e.ameaca_id || "").trim() === id)
-        .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-        .map(e => String(e.nome || "").trim())
-        .filter(Boolean)
-        .join(", ");
-
-    const tesouro = (AMEACAS_DB.tesouro || [])
-        .filter(t => String(t.ameaca_id || "").trim() === id)
-        .sort((a, b) => (Number(a.ordem) || 0) - (Number(b.ordem) || 0))
-        .map(t => String(t.nome || "").trim())
-        .filter(Boolean)
-        .join(", ");
-
-    return {
-        ...base,
-        poderes,
-        magias,
-        equipamento,
-        tesouro
-    };
 }
 function extrairValorEComplementoAmeaca(texto) {
     const bruto = String(texto || "").trim();
@@ -10204,8 +9520,11 @@ function updateAmeacaSelecionadaCampo(campo, valor) {
         instancia.edicao[campo] = valor;
     }
 
-    render();
     agendarSyncInstanciaAmeacaSelecionada();
+    if(campo==='nome'){
+        const nome=app.querySelector('.gm-pick[aria-pressed=true] span');
+        if(nome)nome.firstChild.textContent=valor||instancia.nome;
+    }
 }
 function alterarAtributoAmeaca(campo, delta) {
     const instancia = getAmeacaInstanciaEditavelSelecionada();
@@ -10482,7 +9801,11 @@ function montarHtmlViewerMestre() {
         : `<div class="empty">Nenhuma ficha ativa selecionada.</div>`;
 
     const htmlFichaAmeaca = ameacaSelecionada
-        ? montarHtmlFichaAmeaca(getAmeacaCompletaPorId(ameacaSelecionada.ameacaId))
+        ? Catalogos.pronto("ameacas")
+            ? montarHtmlFichaAmeaca(getAmeacaCompletaPorId(ameacaSelecionada.ameacaId))
+            : Catalogos.estado("ameacas") === "carregando"
+                ? '<p role="status">Carregando ameaça…</p>'
+                : '<button class="btn" onclick="Catalogos.entrar(\'ameacas\', render)">Carregar dados da ameaça</button>'
         : `<div class="empty">Nenhuma ameaça ativa selecionada.</div>`;
 
     return `
@@ -10521,6 +9844,7 @@ function abrirModalNpcAleatorio() {
         return;
     }
 
+    if (!Catalogos.pronto("criacao")) return Catalogos.entrar("criacao", abrirModalNpcAleatorio);
     state.modal = "npc_aleatorio";
     state.modalPayload = {
         racaId: "",
@@ -11060,7 +10384,6 @@ async function confirmarCriacaoNpcAleatorio() {
             alert("Selecione uma mesa antes de criar um NPC.");
             return;
         }
-        await carregarTodosOsBancos();
 
         const payload = state.modalPayload || {};
         const nivel = Math.max(1, Math.min(20, Number(payload.nivel) || 1));
@@ -11126,7 +10449,8 @@ async function confirmarCriacaoNpcAleatorio() {
         ficha.pmAtual = ficha.pmMax || ficha.pmAtual || 0;
 
         state.fichas.unshift(ficha);
-        state.fichaAtualId = ficha.id;
+        Arton.iniciar();
+        state.mestre.ameacaSelecionadaInstanciaId='';
         state.mestre.fichaSelecionadaId = `npc_local:${ficha.id}`;
 
         saveFichas();
@@ -12650,6 +11974,10 @@ function enviarParaAuth(modo = "login") {
 }
 
 function go(screen) {
+    Catalogos.cancelar();
+    if ((screen === "mestre" || screen === "ficha") && usuarioLogado() && !Catalogos.pronto("ficha")) {
+        return Catalogos.entrar("ficha", () => go(screen));
+    }
     if (TELAS_COM_EDICAO_DE_FICHA.has(state.screen)) {
         flushFichaAtualAgora();
     }
@@ -12663,10 +11991,15 @@ function go(screen) {
         return;
     }
 
+    if(state.screen==='mestre'&&screen!=='mestre'){
+        state.mestre.abertura=null;
+        window.T20Supabase?.encerrarMesa?.();
+    }
     state.screen = screen;
 
     if (screen === "mestre" && usuarioLogado()) {
         carregarMinhasMesasMestre();
+        if(state.mestre.mesaId)carregarAreaDoMestre();
     }
 
     if (
@@ -12687,11 +12020,14 @@ function abrirModal(tipo) {
 }
 
 function abrirFicha(id) {
+    if (!Catalogos.pronto("ficha")) return Catalogos.entrar("ficha", () => abrirFicha(id));
+    Arton.iniciar();
     state.fichaAtualId = id;
     go("ficha");
 }
 
 function criarFicha() {
+    if (!Catalogos.pronto("ficha")) return Catalogos.entrar("ficha", () => criarFicha());
     const nova = fichaVazia();
     state.fichas.unshift(nova);
     state.fichaAtualId = nova.id;
@@ -12700,7 +12036,8 @@ function criarFicha() {
 }
 
 async function excluirFicha(id) {
-    const ok = confirm("Excluir esta ficha?");
+    const alvo = state.fichas.find(f => f.id === id);
+    const ok = confirm("Excluir a ficha de " + (alvo?.nome || "Sem nome") + "?");
     if (!ok) return;
 
     const fichaRemovida = state.fichas.find(f => String(f.id) === String(id)) || null;
@@ -15396,6 +14733,10 @@ function atualizarCdMagiasNaFicha(ficha, forcarSobrescrever = false) {
     const chave = getAtributoChaveMagiasDaFicha(ficha);
     ficha.atributoChaveMagias = chave || "";
 
+    if (Number.isFinite(ficha.cdMagiasManual)) {
+        ficha.cdMagias = ficha.cdMagiasManual;
+        return;
+    }
     const cdBase = calcularCdMagiasBase(ficha);
 
     if (forcarSobrescrever || !Number.isFinite(Number(ficha.cdMagias)) || Number(ficha.cdMagias) <= 0) {
@@ -15539,7 +14880,6 @@ function toggleEspecializacaoOficioFicha(nome) {
         lista.push(nome);
     }
 
-    render();
 }
 
 function confirmarModalEspecializacoesOficioFicha() {
@@ -15562,7 +14902,6 @@ function confirmarModalEspecializacoesOficioFicha() {
 
     saveFichas();
     fecharModal();
-    render();
 }
 
 function renderModalEspecializacoesOficioFichaMobile(selecoes) {
@@ -15571,8 +14910,8 @@ function renderModalEspecializacoesOficioFichaMobile(selecoes) {
         <div class="overlay-card mf-add-habilidade-modal mf-magia-detail-modal" onclick="event.stopPropagation()">
           <div class="overlay-header mf-add-habilidade-header">
             <div>
-              <div class="overlay-title">Oficios</div>
-              <div class="subtitle">Escolha um ou mais oficios para esta pericia.</div>
+              <div class="overlay-title">Ofícios</div>
+              <div class="subtitle">Escolha um ou mais ofícios para esta perícia.</div>
             </div>
             <div class="mf-detail-modal-actions">
               <button class="mf-add-habilidade-btn mf-add-habilidade-btn-fechar" onclick="fecharModal()">Cancelar</button>
@@ -15585,7 +14924,7 @@ function renderModalEspecializacoesOficioFichaMobile(selecoes) {
 
             <div class="mf-magia-detail-scroll">
               <div class="mf-magia-detail-card">
-                <div class="mf-magia-detail-card-title">Especializacoes</div>
+                <div class="mf-magia-detail-card-title">Especializações</div>
                 <div class="mf-detail-choice-list">
                   ${ESPECIALIZACOES_OFICIO.map(nome => {
         const checked = selecoes.some(item => normalizarTextoRegra(item) === normalizarTextoRegra(nome));
@@ -15619,7 +14958,7 @@ function renderModalEspecializacoesOficioFicha() {
 
     document.body.classList.add("modal-open");
 
-    const mobile = state.screen === "ficha";
+    const mobile = state.screen === "ficha" || state.screen === "mestre";
 
     if (mobile) {
         return renderModalEspecializacoesOficioFichaMobile(selecoes);
@@ -15679,6 +15018,8 @@ function updatePericia(index, field, value) {
 
     if (field === "treinada") {
         pericia[field] = !!value;
+        if(value) pericia.treinoManual=true;
+        else delete pericia.treinoManual;
     } else if (field === "outros") {
         pericia[field] = Number(value) || 0;
     } else {
@@ -15690,33 +15031,7 @@ function updatePericia(index, field, value) {
 }
 
 function renderHome() {
-    app.innerHTML = `
-    <div class="screen">
-      <div class="topbar home-topbar">
-        <div style="width:100%; text-align:center;">
-          <img src="images/tormenta.webp" alt="Tormenta" class="logo-image" />
-          <div class="subtitle">Gerenciador de ficha e dados</div>
-        </div>
-      </div>
-
-      <div class="t20-divider"></div>
-
-      <div class="menu-grid">
-        <button class="menu-card" onclick="go('personagens')">
-          <h3>Personagem</h3>
-        </button>
-
-        <button class="menu-card" onclick="go('mestre')">
-          <h3>Area do Mestre<span>(somente Desktop)</span></h3>
-        </button>
-        <button class="menu-card" onclick="go('dados')">
-          <h3>Dados</h3>
-        </button>
-      </div>
-
-
-    </div>
-  `;
+    app.innerHTML = Jogo.inicio();
 }
 
 function atualizarCampoAuth(campo, valor) {
@@ -15762,6 +15077,7 @@ async function enviarAuth() {
 async function sairAuth() {
     try {
         await window.T20Supabase.signOut();
+        state.mestre={mesasCriadas:[],fichas:[],mesaId:""};
         state.fichas = [];
         state.fichasCarregadas = false;
         state.fichaAtualId = null;
@@ -15786,233 +15102,11 @@ async function sairAuth() {
 }
 
 function renderAuth() {
-    const usuario = window.T20Supabase?.SUPA?.state?.user || null;
-    const modoCadastro = state.auth.modo === "cadastro";
-
-    app.innerHTML = `
-    <div class="screen auth-screen">
-      <div class="auth-logo" aria-label="Tormenta"></div>
-      <div class="panel${usuario ? "" : " auth-modal"}">
-        <div class="panel-body">
-          ${usuario ? `
-            <div class="notice" style="margin-bottom:16px;">
-              Logado como: ${escapeHtml(usuario.email || "Usuário")}
-            </div>
-
-            <button class="btn danger" onclick="sairAuth()">Sair</button>
-          ` : `
-            <div class="auth-modo-switch">
-              <button class="auth-btn auth-btn-login ${!modoCadastro ? "is-ativo" : ""}" onclick="alternarModoAuth('login')">Login</button>
-              <button class="auth-btn auth-btn-cadastro ${modoCadastro ? "is-ativo" : ""}" onclick="alternarModoAuth('cadastro')">Cadastro</button>
-            </div>
-
-            ${modoCadastro ? `
-              <div class="field auth-field">
-                <label>Nome de exibição</label>
-                <input
-                  type="text"
-                  value="${escapeAttr(state.auth.nomeExibicao || "")}"
-                  onchange="atualizarCampoAuth('nomeExibicao', this.value)"
-                >
-              </div>
-            ` : ""}
-
-            <div class="field auth-field">
-              <label>Email</label>
-              <input
-                type="email"
-                value="${escapeAttr(state.auth.email || "")}"
-                onchange="atualizarCampoAuth('email', this.value)"
-              >
-            </div>
-
-            <div class="field auth-field">
-              <label>Senha</label>
-              <input
-                type="password"
-                value="${escapeAttr(state.auth.senha || "")}"
-                onchange="atualizarCampoAuth('senha', this.value)"
-              >
-            </div>
-
-            <div class="auth-submit">
-              <button class="auth-btn auth-btn-entrar" onclick="enviarAuth()">
-                ${modoCadastro ? "Criar conta" : "Entrar"}
-              </button>
-            </div>
-          `}
-        </div>
-      </div>
-
-      ${usuario ? `
-        <div class="panel" style="margin-top:16px;">
-          <div class="panel-title">Alterar senha</div>
-          <div class="panel-body">
-            <div class="field">
-              <label>Nova senha</label>
-              <input
-                type="password"
-                value="${escapeAttr(state.auth.novaSenha || "")}"
-                onchange="atualizarCampoAuth('novaSenha', this.value)"
-              >
-            </div>
-
-            <div class="field">
-              <label>Confirmar nova senha</label>
-              <input
-                type="password"
-                value="${escapeAttr(state.auth.confirmarNovaSenha || "")}"
-                onchange="atualizarCampoAuth('confirmarNovaSenha', this.value)"
-              >
-            </div>
-
-            <div style="margin-top:16px; display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn primary" onclick="alterarSenhaAuth()">Salvar nova senha</button>
-              <button class="btn ghost" onclick="atualizarCampoAuth('novaSenha', ''); atualizarCampoAuth('confirmarNovaSenha', ''); render();">
-                Limpar
-              </button>
-            </div>
-          </div>
-        </div>
-      ` : ""}
-    </div>
-  `;
+    app.innerHTML = Jogo.acesso();
 }
 
-
 function renderPersonagens() {
-    if (state.fichasCarregando) {
-        app.innerHTML = `
-      <div class="personagens-page">
-        <div class="personagens-topbar">
-          <div class="personagens-top-spacer"></div>
-          <div class="personagens-logo" aria-label="Tormenta"></div>
-          <button class="mf-banner mf-clickable mf-banner-back" onclick="go('home')">Voltar</button>
-        </div>
-        <p class="personagens-subtitle">Carregando suas fichas...</p>
-      </div>
-    `;
-        return;
-    }
-
-    const fichasPersonagem = state.fichas.filter(f => f?.npcLocal !== true);
-    const rascunho = carregarRascunhoCriacaoSalvo();
-    const blocoRascunho = (() => {
-        if (!rascunho) return "";
-
-        const nomeRascunho = rascunho.criacao?.ficha?.nome || "Sem nome";
-        let dataRascunho = "";
-        try {
-            dataRascunho = rascunho.savedAt ? new Date(rascunho.savedAt).toLocaleString("pt-BR") : "";
-        } catch (err) {
-            dataRascunho = "";
-        }
-
-        return `
-          <div class="personagens-draft">
-            <p>
-              Voce tem uma criacao de personagem nao finalizada${nomeRascunho ? ` ("${escapeHtml(nomeRascunho)}")` : ""}${dataRascunho ? ` salva em ${escapeHtml(dataRascunho)}.` : "."}
-            </p>
-            <div class="personagens-draft-actions">
-              <button class="personagens-btn personagens-btn-white" onclick="continuarRascunhoCriacao()">Continuar Ficha</button>
-              <button class="personagens-btn personagens-btn-red personagens-btn-small" onclick="descartarRascunhoCriacao()">Descartar</button>
-            </div>
-          </div>
-        `;
-    })();
-
-    app.innerHTML = `
-    <div class="personagens-page">
-      <div class="personagens-topbar">
-        <div class="personagens-top-spacer"></div>
-        <div class="personagens-logo" aria-label="Tormenta"></div>
-        <button class="mf-banner mf-clickable mf-banner-back" onclick="go('home')">Voltar</button>
-      </div>
-
-      <p class="personagens-subtitle">Crie uma ficha nova ou abra uma ficha ja existente.</p>
-      <div class="t20-divider"></div>
-
-      <input
-        id="inputImportarFichas"
-        type="file"
-        accept=".json,application/json"
-        style="display:none"
-        onchange="handleInputImportarFichas(this)"
-      >
-
-      <section class="personagens-create">
-        <button class="personagens-btn personagens-btn-red personagens-btn-create" onclick="iniciarCriacaoFicha()">Criar Ficha</button>
-        ${blocoRascunho}
-      </section>
-
-      <div class="t20-divider"></div>
-
-      <section class="personagens-open">
-        <h2>Abrir Ficha Existente</h2>
-        ${fichasPersonagem.length === 0
-        ? `<div class="personagens-empty">Nenhuma ficha salva ainda.</div>`
-        : `
-          <div class="personagens-grid">
-            ${fichasPersonagem.map(f => {
-            const ativaOnline = !!(state.mesaOnlineId && f.onlineAtivaMesaId === state.mesaOnlineId);
-            return `
-              <article class="personagem-card">
-                <div class="personagem-card-fields">
-                  <div class="personagem-card-row">
-                    <span>Nome</span>
-                    <strong>${escapeHtml(f.nome || "Sem nome")}</strong>
-                  </div>
-                  <div class="personagem-card-row">
-                    <span>Classe</span>
-                    <strong>${escapeHtml(getResumoClasseCurtoFicha(f))}</strong>
-                  </div>
-                  <div class="personagem-card-row">
-                    <span>Raca</span>
-                    <strong>${escapeHtml(f.raca || "-")}</strong>
-                  </div>
-                  <div class="personagem-card-row">
-                    <span>Nivel</span>
-                    <strong>${escapeHtml(getNivelTotalPersonagem(f))}</strong>
-                  </div>
-                </div>
-
-                <div class="personagem-card-actions">
-                  <button class="personagens-btn personagens-btn-red personagens-btn-card" onclick="abrirFicha('${escapeAttr(f.id)}')">Abrir</button>
-                  <button class="personagens-btn personagens-btn-white personagens-btn-card" onclick="excluirFicha('${escapeAttr(f.id)}')">Excluir</button>
-                </div>
-
-                <label class="personagem-online">
-                  <input
-                    type="checkbox"
-                    ${ativaOnline ? "checked" : ""}
-                    onchange="toggleFichaAtivaOnline('${escapeAttr(f.id)}', this.checked)"
-                  >
-                  <span class="personagem-online-check" aria-hidden="true"></span>
-                  <span>Ficha ativa<br>online</span>
-                </label>
-              </article>
-            `;
-        }).join("")}
-          </div>
-        `}
-      </section>
-
-      <div class="personagens-bottom">
-        <div class="t20-divider"></div>
-        <label class="personagens-mesa-label" for="personagensMesaNome">Nome da mesa</label>
-        <input
-          id="personagensMesaNome"
-          class="personagens-mesa-input"
-          type="text"
-          value="${escapeAttr(state.mesaOnlineNome || "")}"
-          placeholder="Digite o nome da mesa"
-          onchange="definirMesaOnlineNome(this.value)"
-        >
-        <button class="personagens-btn personagens-btn-red personagens-btn-connect" type="button" onclick="conectarMesaPorNome()">Conectar a mesa</button>
-        ${state.mesaOnlineId ? `<div class="personagens-connected">Conectado</div>` : ""}
-      </div>
-    </div>
-  `;
+    app.innerHTML = Arton.lista();
 }
 
 function renderBarraCriacao() {
@@ -16039,7 +15133,7 @@ function renderResumoCriacao(f) {
 
     return `
     <section class="criacao-resumo ${aberto ? "is-open" : "is-collapsed"}">
-      <button class="criacao-resumo-toggle" type="button" onclick="toggleResumoCriacao()">
+      <button class="criacao-resumo-toggle" aria-expanded="${aberto}" type="button" onclick="toggleResumoCriacao()">
         <span>Resumo</span>
         <span aria-hidden="true">${aberto ? "&#9650;" : "&#9660;"}</span>
       </button>
@@ -18668,6 +17762,7 @@ function renderPlanejamentoClassesCriacao(ficha) {
                     </div>
 
                     <div class="class-plan-preview">
+                      ${Jogo.classeInfo(classe, 1)}
                       ${classe
                         ? `
                           <strong>${escapeHtml(classe.nome || "")}</strong>
@@ -18742,7 +17837,7 @@ function renderResolucaoClassesCriacao(ficha) {
                     <div class="class-choice-info">
                       <div class="class-choice-heading">
                         <strong>${escapeHtml(item.classe.nome || "")}</strong>
-                        <span>${!nivelLiberado ? "Bloqueado | " : ""}Nivel ${escapeHtml(String(item.nivelClasse))}${item.primeiraClasse && item.nivelClasse === 1 ? " | principal" : ""}</span>
+                        <span>${!nivelLiberado ? "Bloqueado | " : ""}Nível ${escapeHtml(String(item.nivelClasse))}${item.primeiraClasse && item.nivelClasse === 1 ? " | principal" : ""}</span>
                       </div>
 
                       <div class="class-auto-list">
@@ -18794,7 +17889,7 @@ function renderResolucaoClassesCriacao(ficha) {
           ${pendencias.length
             ? `
               <div class="notice class-choice-pendencias">
-                Pendencias: ${escapeHtml(pendencias.slice(0, 6).join("; "))}
+                Pendências · ${escapeHtml(pendencias.slice(0, 6).join(" · "))}
                 ${pendencias.length > 6 ? ` e mais ${pendencias.length - 6}.` : ""}
               </div>
             `
@@ -18990,16 +18085,16 @@ function renderConteudoEtapaCriacao() {
             <div class="row-2 criacao-identidade-grid">
               <div class="field criacao-identidade-field">
                 <label>Nome do personagem</label>
-                <input value="${escapeAttr(f.nome)}" onchange="updateFichaCriacao('nome', this.value)">
+                <input value="${escapeAttr(f.nome)}" oninput="updateFichaCriacao('nome', this.value); agendarSalvarRascunhoCriacao()">
               </div>
 
               <div class="field criacao-identidade-field">
                 <label>Nome do jogador</label>
-                <input value="${escapeAttr(f.jogador)}" onchange="updateFichaCriacao('jogador', this.value)">
+                <input value="${escapeAttr(f.jogador)}" oninput="updateFichaCriacao('jogador', this.value); agendarSalvarRascunhoCriacao()">
               </div>
             </div>
 
-            <div class="criacao-imagem-personagem">
+            <div class="criacao-imagem-personagem"><span>Retrato opcional · PNG ou JPG</span>
               <input
                 id="criacaoImagemPersonagemInput"
                 type="file"
@@ -20144,15 +19239,8 @@ function renderCriacao() {
     }
 
     app.innerHTML = `
-    <div class="screen criacao-screen">
-      <div class="topbar criacao-topbar">
-        <div class="criacao-top-spacer" aria-hidden="true"></div>
-        <img src="images/tormenta.webp" alt="Tormenta" class="criacao-logo-image">
-        <button class="personagens-btn personagens-btn-red personagens-btn-back criacao-voltar-btn" onclick="cancelarCriacaoFicha()">VOLTAR</button>
-      </div>
-
-      <div class="t20-divider criacao-main-divider"></div>
-
+    <div class="ar jr-build criacao-screen">
+      ${Jogo.topoCriacao()}
       <div class="criacao-layout">
   <div class="criacao-main">
     ${renderConteudoEtapaCriacao()}
@@ -20161,26 +19249,26 @@ function renderCriacao() {
 
     <div class="criacao-bottom-actions ${state.criacao.etapa === 3 ? "criacao-bottom-actions-classe" : ""}">
       <div class="actions criacao-nav-actions">
-        <button class="btn criacao-nav-btn criacao-nav-voltar" onclick="voltarEtapaCriacao()" ${state.criacao.etapa === 0 ? "disabled" : ""}>
-          VOLTAR
+        <button class="btn criacao-nav-btn criacao-nav-voltar" onclick="voltarEtapaCriacao()" ${state.criacao.etapa === 0 ? "hidden disabled" : ""}>
+          Voltar
         </button>
 
         ${state.criacao.etapa === 3
             ? ``
             : state.criacao.etapa === 6 || state.criacao.etapa === ETAPAS_CRIACAO.length - 1
-                ? `<button class="btn primary criacao-nav-btn criacao-nav-proximo" onclick="concluirCriacaoFicha()">CONCLUIR PERSONAGEM</button>`
+                ? `<button class="btn primary criacao-nav-btn criacao-nav-proximo" onclick="concluirCriacaoFicha()">Concluir personagem</button>`
                 : `
         <button
           class="btn primary criacao-nav-btn criacao-nav-proximo"
           onclick="proximaEtapaCriacao()"
-          ${state.criacao.etapa === 2 && !racaCriacaoValida()
+          ${(state.criacao.etapa === 2 && !racaCriacaoValida()) || (state.criacao.etapa === 4 && !origemCriacaoValida())
                     ? "disabled"
                     : state.criacao.etapa === 5 && !divindadeCriacaoValida()
                         ? "disabled"
                         : ""
                 }
         >
-          PR&Oacute;XIMO
+          Próximo
         </button>
       `
         }
@@ -20203,15 +19291,7 @@ ${renderModalEspecializacoesOficioEscolha()}
   `;
 }
 function renderEvolucaoTopoHtml() {
-    return `
-      <div class="topbar criacao-topbar">
-        <div class="criacao-top-spacer" aria-hidden="true"></div>
-        <img src="images/tormenta.webp" alt="Tormenta" class="criacao-logo-image">
-        <button class="personagens-btn personagens-btn-red personagens-btn-back criacao-voltar-btn" onclick="state.screen='ficha'; render()">VOLTAR</button>
-      </div>
-
-      <div class="t20-divider criacao-main-divider"></div>
-    `;
+    return Jogo.topoCriacao(true);
 }
 
 function renderEvolucaoDivindadeAvisoHtml(ficha) {
@@ -20240,7 +19320,7 @@ function renderEvolucaoDivindadeAvisoHtml(ficha) {
 
 function renderEvolucaoSelecaoClasseHtml(ficha) {
     return `
-      <div class="screen criacao-screen evolucao-screen">
+      <div class="ar jr-build criacao-screen evolucao-screen">
         ${renderEvolucaoTopoHtml()}
 
         <div class="panel criacao-classe-panel evolucao-classe-panel">
@@ -20265,6 +19345,7 @@ function renderEvolucaoSelecaoClasseHtml(ficha) {
                 </div>
 
                 <div class="class-plan-preview">
+                  ${Jogo.classeInfo(getClasseDoBanco(state.evolucao.classeSelecaoEvolucaoId),getNivelClasse(ficha,state.evolucao.classeSelecaoEvolucaoId)+1)}
                   <strong>Classes atuais</strong>
                   <span>${escapeHtml(formatarClassesPersonagem(ficha))}</span>
                 </div>
@@ -20307,7 +19388,7 @@ function renderEvolucaoNivelClasseHtml(ficha, classe, ctx, escolhasDoNivel, efei
     const efeitosVisiveis = efeitosDoNivel.filter(e => efeitoDeveAparecerNaPrevia("classe", e));
 
     return `
-      <div class="screen criacao-screen evolucao-screen">
+      <div class="ar jr-build criacao-screen evolucao-screen">
         ${renderEvolucaoTopoHtml()}
 
         <div class="panel criacao-classe-panel evolucao-classe-panel">
@@ -20724,129 +19805,7 @@ function renderEvolucao() {
 }
 
 function renderDados() {
-    app.innerHTML = `
-    <div class="screen dados-screen">
-      <div class="topbar">
-        <div>
-          <img src="images/tormenta.webp" alt="Tormenta" class="dados-logo-image">
-          <div class="subtitle">Monte rolagens compostas como d4 + 2d6 + d20.</div>
-          <div class="t20-divider dados-main-divider"></div>
-        </div>
-        <div class="actions">
-          <button class="personagens-btn personagens-btn-red personagens-btn-back dados-voltar-btn" onclick="go('home')">Voltar</button>
-          <button class="dados-topo-btn dados-topo-btn-adicionar" onclick="addGrupoDado()">Adicionar dado</button>
-          <button class="dados-topo-btn dados-topo-btn-rolar" onclick="rolarTodosDados()">Rolar tudo</button>
-        </div>
-      </div>
-
-      <div class="sheet dados-sheet">
-        <div class="sheet-grid dados-grid">
-          <div class="dados-card dados-rolagem-panel">
-            <div class="panel-title">Montagem da rolagem</div>
-            <div class="panel-body">
-              <div class="dados-rolagem-lista">
-                ${state.dados.grupos.map(g => `
-                  <div class="dados-rolagem-item">
-                    <div class="dados-rolagem-campos">
-                      <div class="dados-rolagem-campo">
-                        <label>Quantidade</label>
-                        <input
-                          type="number"
-                          min="1"
-                          value="${g.quantidade}"
-                          onchange="updateGrupoDado('${g.id}', 'quantidade', this.value)"
-                        >
-                      </div>
-
-                      <div class="dados-rolagem-campo">
-                        <label>Tipo</label>
-                        <select onchange="updateGrupoDado('${g.id}', 'tipo', this.value)">
-                          ${["d4", "d6", "d8", "d10", "d12", "d20", "d100"].map(tipo => `
-                            <option value="${tipo}" ${g.tipo === tipo ? "selected" : ""}>${tipo}</option>
-                          `).join("")}
-                        </select>
-                      </div>
-                    </div>
-
-                    <button class="dados-remover-btn" onclick="removeGrupoDado('${g.id}')">Remover</button>
-                  </div>
-                `).join("")}
-              </div>
-
-              <div class="dados-rolagem-footer">
-              Fórmula atual: <strong>${state.dados.grupos.map(g => `${g.quantidade}${g.tipo}`).join(" + ")}</strong><br>
-              Total de dados: <strong>${getTotalDadosSelecionados()}/50</strong>
-            </div>
-            </div>
-          </div>
-
-          <div class="dados-historico-actions">
-            <button class="btn danger dados-limpar-historico-btn" onclick="limparHistoricoDados()">Limpar histórico</button>
-          </div>
-
-          <div class="dados-results-grid">
-            <div class="dados-card dados-resultado-panel">
-              <div class="panel-title">Último resultado</div>
-              <div class="panel-body">
-                ${!state.dados.ultimoResultado
-            ? `<div class="empty">Nenhuma rolagem ainda.</div>`
-            : `
-                      <div style="font-weight:bold; margin-bottom:10px;">
-                        ${escapeHtml(state.dados.ultimoResultado.formula)}
-                      </div>
-
-                      <div class="list">
-                        ${state.dados.ultimoResultado.grupos.map(g => `
-                          <div class="list-item">
-                            <div>
-                              <div class="list-item-title">${g.quantidade}${g.tipo}</div>
-                              <div class="list-item-sub">${g.resultados.join(" + ")}</div>
-                            </div>
-                            <div style="font-weight:bold; font-size:20px;">${g.subtotal}</div>
-                          </div>
-                        `).join("")}
-                      </div>
-
-                      <div style="margin-top:16px; font-size:24px; font-weight:900;">
-                        Total: ${state.dados.ultimoResultado.total}
-                      </div>
-                    `
-        }
-              </div>
-            </div>
-
-            <div class="dados-card dados-historico-panel">
-              <div class="panel-title">Histórico</div>
-              <div class="panel-body">
-                <div class="actions" style="margin-bottom:12px;">
-                  <button class="btn danger" onclick="limparHistoricoDados()">Limpar histórico</button>
-                </div>
-
-                ${state.dados.historico.length === 0
-            ? `<div class="empty">Sem histórico.</div>`
-            : `
-                      <div class="list">
-                        ${state.dados.historico.map(item => `
-                          <div class="list-item">
-                            <div>
-                              <div class="list-item-title">${escapeHtml(item.formula)}</div>
-                              <div class="list-item-sub">
-                                ${item.grupos.map(g => `${g.quantidade}${g.tipo}: ${g.resultados.join(" + ")}`).join(" ⬢ ")}
-                              </div>
-                            </div>
-                            <div style="font-weight:bold; font-size:20px;">${item.total}</div>
-                          </div>
-                        `).join("")}
-                      </div>
-                    `
-        }
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
+    app.innerHTML = Jogo.rolagem();
 }
 
 const MOBILE_FICHA_BREAKPOINT = 820;
@@ -20906,6 +19865,7 @@ function getFichaMobileTab() {
 function setFichaMobileTab(tab) {
     state.ui = state.ui || {};
     state.ui.fichaMobileTab = tab || "status";
+    if (state.screen === "ficha" && !state.modal && Arton.trocarAba(getFichaAtual())) return;
     render();
 }
 
@@ -20935,7 +19895,7 @@ function renderCampoModalFichaMobile(campo, label, valor, tipo = "number", extra
           data-mf-mobile-field="${escapeAttr(campo)}"
           type="${escapeAttr(tipo)}"
           value="${escapeAttr(valor ?? "")}"
-          onkeydown="if (event.key === 'Enter') salvarEFecharModalEdicaoFichaMobile()"
+          onkeydown="if (event.key === 'Enter') {event.preventDefault(); salvarEFecharModalEdicaoFichaMobile()}"
           ${extra}
         >
       </div>
@@ -20949,7 +19909,7 @@ function renderModalEdicaoFichaMobile() {
     if (!f) return "";
 
     const tipo = state.modalPayload?.tipo;
-    const siglaMagia = { inteligencia: "INT", sabedoria: "SAB", carisma: "CAR" }[f.atributoChaveMagias] || "";
+    const siglaMagia = { inteligencia: "INT", sabedoria: "SAB", carisma: "CAR" }[getAtributoChaveMagiasDaFicha(f)] || "";
     let titulo = "Editar";
     let campos = "";
 
@@ -20972,7 +19932,7 @@ function renderModalEdicaoFichaMobile() {
           ${renderCampoModalFichaMobile("defesaOutros", "Outros", f.defesaOutros || 0)}
         `;
     } else if (tipo === "xp") {
-        titulo = "Editar XP";
+        titulo = "Editar experiência";
         campos = renderCampoModalFichaMobile("xp", "XP", f.xp);
     } else if (tipo === "tamanho") {
         titulo = "Editar tamanho";
@@ -20981,8 +19941,14 @@ function renderModalEdicaoFichaMobile() {
         titulo = "Editar deslocamento";
         campos = renderCampoModalFichaMobile("deslocamento", "Deslocamento", f.deslocamento || "", "text");
     } else if (tipo === "cdMagias") {
-        titulo = `Editar CD Magias${siglaMagia ? ` (${siglaMagia})` : ""}`;
-        campos = renderCampoModalFichaMobile("cdMagias", "CD Magias", f.cdMagias);
+        titulo = `Editar CD de magias${siglaMagia ? ` (${siglaMagia})` : ""}`;
+        const base = calcularCdMagiasBase(f);
+        const automatica = !Number.isFinite(f.cdMagiasManual) && Number(f.cdMagias) === base;
+        campos = renderCampoModalFichaMobile("cdMagias", "CD de magias", f.cdMagias,"number",
+            "oninput=\"document.getElementById('cd-automatica').checked=false\"") +
+            `<label class="ar-auto-cd"><input type="checkbox" id="cd-automatica" ${automatica?'checked':''}
+                onchange="if(this.checked)this.closest('.mf-mobile-edit-grid').querySelector('input').value=${base}"> Usar CD automática (${base})</label>
+            ${siglaMagia ? "" : "<p>Sem atributo-chave identificado. Informe a CD manualmente.</p>"}`;
     } else {
         return "";
     }
@@ -21284,7 +20250,7 @@ function renderFichaMobileMagias(f) {
 
           <div class="mf-magias-head">
             <div>Nome</div>
-            <div>Circulo</div>
+            <div>Círculo</div>
             <div>PM</div>
             <div>Usar</div>
           </div>
@@ -21364,7 +20330,7 @@ function renderFichaMobileEquipamento(f) {
 
         <div class="mf-poderes-tabela">
           <div class="mf-poderes-section-head mf-poderes-section-head--fixa">
-            <span>Inventario</span>
+            <span>Inventário</span>
           </div>
 
           <div class="mf-equip-head">
@@ -21408,10 +20374,12 @@ function renderFichaMobileEquipamento(f) {
     `;
 }
 
-function renderFichaMobile(f) {
+function renderFichaMobile(f, noMestre) {
+    const jogo = !noMestre;
+    const foco = document.activeElement?.dataset.focus;
     const siglaMagia = { inteligencia: "INT", sabedoria: "SAB", carisma: "CAR" }[f.atributoChaveMagias] || "";
 
-    app.innerHTML = `
+    app.innerHTML = jogo ? Arton.ficha(f) : `
     <div class="mobile-ficha">
       <div class="mf-topbar">
         <div class="mf-topbar-spacer" aria-hidden="true"></div>
@@ -21571,6 +20539,10 @@ function renderFichaMobile(f) {
     </div>
   `;
 
+    if (jogo) {
+        Arton.filtrar(false);
+        if (foco) app.querySelector('[data-focus="' + CSS.escape(foco) + '"]')?.focus({preventScroll:true});
+    }
     const botaoProficienciasMobile = app.querySelector(".mobile-ficha .mf-box-med > button[onclick=\"abrirModalProficiencias()\"]");
     if (botaoProficienciasMobile?.parentElement) {
         const caixaProficienciasMobile = botaoProficienciasMobile.parentElement;
@@ -21623,7 +20595,7 @@ function renderFichaMobile(f) {
     app.insertAdjacentHTML("beforeend", renderModalRegraPericia());
 }
 
-function renderFicha() {
+function renderFicha(noMestre = false) {
     const f = getFichaAtual();
     if (!f) {
         go("personagens");
@@ -21633,7 +20605,7 @@ function renderFicha() {
     // A ficha agora sempre usa o layout "mobile" (ilustrado), tambem no desktop.
     // O bloco de layout antigo do desktop foi mantido abaixo, mas ficou inalcancavel
     // de proposito, caso seja necessario reverter no futuro.
-    renderFichaMobile(f);
+    renderFichaMobile(f, noMestre);
     return;
 
     const habilidadesRaciaisVisiveis = getHabilidadesRaciaisVisiveis(f);
@@ -22410,7 +21382,7 @@ function renderDadosModal() {
         document.body.classList.add("modal-open");
     }, 0);
 
-    return renderDadosModalFichaHtml();
+    return Jogo.rolagem(true);
 
     return `
     <div class="overlay" onclick="fecharModal()">
@@ -22649,6 +21621,7 @@ function renderHabilidadeModal() {
     const mobile = state.screen === "ficha";
 
     if (mobile) {
+        if (!state.modalPayload.editar && !state.mestre?.renderizandoFichaRemota) return Jogo.leitura(habilidade, getFichaAtual(), false);
         return renderHabilidadeModalMobile(habilidade);
     }
 
@@ -23057,6 +22030,7 @@ function renderMagiaModal() {
     const mobile = state.screen === "ficha";
 
     if (mobile) {
+        if (!state.modalPayload.editar && !state.mestre?.renderizandoFichaRemota) return Jogo.leitura(magia, ficha, true);
         return renderMagiaModalMobile(magia, ficha, {
             pmAtual, custoBase, custoTotal, semPmParaBase, excedeu
         });
@@ -23556,6 +22530,7 @@ function salvarAviso() {
 }
 
 function addGrupoDado() {
+    if (getTotalDadosSelecionados() >= 50) return;
     state.dados.grupos.push({
         id: uid(),
         quantidade: 1,
@@ -23576,7 +22551,7 @@ function getTotalDadosSelecionados() {
     }, 0);
 }
 
-function updateGrupoDado(id, field, value) {
+function updateGrupoDado(id, field, value, pintar = true) {
     const grupo = state.dados.grupos.find(g => g.id === id);
     if (!grupo) return;
 
@@ -23589,7 +22564,7 @@ function updateGrupoDado(id, field, value) {
         }, 0);
 
         grupo.quantidade = Math.min(novaQuantidade, Math.max(1, 50 - totalSemGrupo));
-        render();
+        if (pintar) render();
         return;
     }
 
@@ -23775,7 +22750,7 @@ function abrirModalDadosMenuUsuario() {
 function abrirModalRegrasMenuUsuario() {
     const menu = garantirEstadoMenuUsuario();
     menu.aberto = false;
-    abrirModalRegras();
+    return abrirModalRegras();
 }
 
 function abrirModalAlterarNomeUsuario() {
@@ -23953,7 +22928,7 @@ function renderMenuUsuarioGlobal() {
 
     app.insertAdjacentHTML("beforeend", `
       <aside class="user-menu ${expandido ? "is-open" : ""} ${menuFichaMobile ? "is-ficha-mobile" : ""}" aria-label="Menu do usuario">
-        <button class="user-menu-toggle" type="button" onclick="toggleMenuUsuario()" title="${expandido ? "Recolher menu" : "Abrir menu"}">
+        <button class="user-menu-toggle" aria-expanded="${expandido}" aria-label="Menu de ${escapeAttr(nome)}" type="button" onclick="toggleMenuUsuario()" title="${expandido ? "Recolher menu" : "Abrir menu"}">
           ${expandido
             ? `<span class="user-menu-name">${escapeHtml(nome)}</span>`
             : `<span class="user-menu-initials">${escapeHtml(iniciais)}</span>`
@@ -23968,7 +22943,7 @@ function renderMenuUsuarioGlobal() {
                 type="button"
                 onclick="alternarTemaMenuUsuario()"
                 title="${temaDia ? "Modo diurno" : "Modo noturno"}"
-                aria-label="${temaDia ? "Modo diurno" : "Modo noturno"}"
+                aria-label="${temaDia ? "Ativar modo noturno" : "Ativar modo diurno"}"
               >
                 ${temaDia ? "&#9728;" : "&#9790;"}
               </button>
@@ -24055,6 +23030,7 @@ function render() {
     }
 
     renderMenuUsuarioGlobal();
+    Jogo.acessibilidade();
 }
 
 async function iniciarApp() {
@@ -24062,8 +23038,13 @@ async function iniciarApp() {
 
     if (window.T20Supabase?.onAuthChange) {
         window.T20Supabase.onAuthChange(async (usuario) => {
+            Catalogos.cancelar();
             state.auth.carregandoSessao = false;
             state.auth.sessaoVerificada = true;
+            if(!usuario || state.mestre?.perfil!==usuario.id){
+                state.mestre={perfil:usuario?.id,mesasCriadas:[],fichas:[],mesaId:""};
+                state.mesaOnlineId=state.mesaOnlineNome="";
+            }
 
             if (usuario) {
                 if (state.screen === "auth") {
@@ -24104,7 +23085,5 @@ window.addEventListener("beforeunload", () => {
     }
 });
 
-setTimeout(() => {
-    carregarTodosOsBancos();
-}, 0);
+
 

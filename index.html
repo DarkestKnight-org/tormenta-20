@@ -8,12 +8,22 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="arton.css">
+    <link rel="stylesheet" href="jogador.css">
+    <link rel="stylesheet" href="mesa.css">
 </head>
 <body>
     <div id="app"></div>
+    <aside id="t20-pendencias" hidden aria-label="Salvamento">
+        <span role="alert"></span>
+        <button type="button" onclick="T20Supabase.repetirPendentes()">Tentar salvar novamente</button>
+    </aside>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase_client.js"></script>
+    <script src="arton.js"></script>
+    <script src="jogador.js"></script>
+    <script src="mesa.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
