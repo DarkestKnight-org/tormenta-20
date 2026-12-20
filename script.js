@@ -7963,10 +7963,8 @@ async function carregarAreaDoMestre() {
             const lista=getListaFichasMestreComNpcs();
             if(!getFichaMestreSelecionada())s.fichaSelecionadaId="";
             if(!getAmeacaAtivaMestreSelecionada())s.ameacaSelecionadaInstanciaId="";
-            if(!s.fichaSelecionadaId&&!s.ameacaSelecionadaInstanciaId){
-                if(lista.length)s.fichaSelecionadaId=lista[0].id;
-                else s.ameacaSelecionadaInstanciaId=ameacas[0]?.instanciaId||"";
-            }
+            if(!s.fichaSelecionadaId)s.fichaSelecionadaId=lista[0]?.id||"";
+            if(!s.ameacaSelecionadaInstanciaId)s.ameacaSelecionadaInstanciaId=ameacas[0]?.instanciaId||"";
             if(ameacas.length&&!Catalogos.pronto("ameacas")){
                 const pronto=()=>{if(atual()&&!state.modal)render()};
                 Catalogos.preparar("ameacas").then(pronto,pronto);
@@ -9133,7 +9131,6 @@ async function adicionarAmeacasSelecionadas() {
         }
 
         state.mestre.ameacaSelecionadaInstanciaId = ultimaInstanciaId;
-        state.mestre.fichaSelecionadaId = "";
 
         fecharModalAmeacas();
     } catch (err) {
@@ -9522,7 +9519,7 @@ function updateAmeacaSelecionadaCampo(campo, valor) {
 
     agendarSyncInstanciaAmeacaSelecionada();
     if(campo==='nome'){
-        const nome=app.querySelector('.gm-pick[aria-pressed=true] span');
+        const nome=app.querySelector('.gm-pick[data-ameaca=true][aria-pressed=true] span');
         if(nome)nome.firstChild.textContent=valor||instancia.nome;
     }
 }
@@ -10450,7 +10447,6 @@ async function confirmarCriacaoNpcAleatorio() {
 
         state.fichas.unshift(ficha);
         Arton.iniciar();
-        state.mestre.ameacaSelecionadaInstanciaId='';
         state.mestre.fichaSelecionadaId = `npc_local:${ficha.id}`;
 
         saveFichas();

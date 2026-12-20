@@ -83,3 +83,39 @@ body[data-screen] .regras-modal-card{background:#fffaf0;color:#34202a;box-shadow
 .regras-modal-card .regras-row-descricao,.regras-modal-card .regras-table td{color:#302128;font:16px/1.45 "Alegreya Sans","Segoe UI",sans-serif}
 .regras-modal-card .regras-table th{background:#442036;color:#fff5d8}
 .regras-modal-card .regras-lista{border:1px solid #d8c7ac;box-shadow:none}
+/* Comparação de personagem e ameaça na mesma cena */
+.gm-painel{min-width:0;scroll-margin-top:12px}
+.gm-dupla{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:start}
+.gm-saltos{display:flex;position:sticky;top:0;z-index:4;background:var(--ar-bg);border-bottom:1px solid var(--ar-border)}
+.gm-saltos a{display:grid;place-items:center;flex:1;min-height:46px;font-weight:700;color:var(--ar-accent)}
+.gm-dupla .gm-painel{scroll-margin-top:52px}
+.gm-order li:has([data-ameaca=true][aria-pressed=true]){box-shadow:inset 3px 0 #ae691b}
+.gm-pick[data-ameaca=true] b{background:#66381a}
+@media(min-width:860px){
+ .gm-saltos{display:none}
+ .gm-live>.gm-grid,.gm-live>.gm-tools{width:min(96%,1720px)}
+ .gm-grid{grid-template-columns:clamp(260px,21vw,330px) minmax(0,1fr);gap:16px}
+ .gm-dupla{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gm-dupla .gm-painel{max-height:calc(100dvh - 32px);overflow:auto;scroll-margin-top:12px;border-radius:8px}
+ .gm-dupla .gm-painel:focus-visible{outline-offset:-3px}
+ .gm-dupla .gm-read,.gm-dupla .gm-read.ameaca-sheet-wrap{padding:18px}
+ .gm-dupla .gm-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .gm-dupla .gm-info{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gm-dupla .gm-stat,.gm-dupla .ar-attrs{gap:5px}
+ .gm-dupla .gm-stat b{font-size:18px}
+ .gm-dupla #gm-npc .ar-stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:6px 0}
+ .gm-dupla #gm-npc .ar-def{grid-column:1/-1}
+ .gm-dupla #gm-npc .ar-res{padding:0;gap:0}
+ .gm-dupla #gm-npc .ar-res span{display:block}
+ .gm-dupla #gm-npc .ar-res b{font-size:18px}
+ .gm-dupla #gm-npc .ar-res svg,.gm-dupla #gm-npc .ar-tabs svg{display:none}
+ .gm-dupla #gm-npc .ar-grid{grid-template-columns:minmax(0,1fr)}
+ .gm-dupla #gm-npc .ar-tabs button{font-size:14px;padding:0}
+ .gm-dupla #gm-npc .ar-main{padding:12px}
+}
+@media(min-width:860px) and (max-width:1140px){
+ .gm-grid:has(.gm-dupla){grid-template-columns:minmax(0,1fr)}
+ .gm-grid:has(.gm-dupla) .gm-order{position:static;max-height:260px}
+ .gm-grid:has(.gm-dupla) ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:1500px){.gm-dupla .gm-fields{grid-template-columns:repeat(4,minmax(0,1fr))}}
